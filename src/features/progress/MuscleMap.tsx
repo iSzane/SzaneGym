@@ -26,7 +26,7 @@ const BAR_MAX = 24 // Sätze am rechten Balkenende
 export function MuscleMap() {
   const [days, setDays] = useState<7 | 28>(28)
   const [selected, setSelected] = useState<Muscle | null>(null)
-  const [attentionOpen, setAttentionOpen] = useState(true)
+  const [attentionOpen, setAttentionOpen] = useState(false)
   const [goodOpen, setGoodOpen] = useState(false)
   const data = useLiveQuery(() => rollingMuscleVolume(days), [days])
 

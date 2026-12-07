@@ -24,7 +24,6 @@ import { formatDelta, formatDuration } from '@/features/workout/formatStats'
 import { RecentSessions } from '@/features/workout/RecentSessions'
 import { MonthView } from './MonthView'
 import { StatsView } from './StatsView'
-import { MuscleMap } from './MuscleMap'
 import { BodyView } from '@/features/body/BodyView'
 
 const DOW = ['SO', 'MO', 'DI', 'MI', 'DO', 'FR', 'SA']
@@ -207,7 +206,6 @@ export function ProgressPage() {
 
         {tab === 'stats' && !noWorkouts && summaries && (
           <>
-            <MuscleMap />
             <StatsView summaries={summaries} unit={unit} />
             <VolumeView />
           </>

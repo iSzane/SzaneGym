@@ -11,6 +11,7 @@ import { ExercisePickerPage } from '@/features/exercises/ExercisePickerPage'
 import { NewExercisePage } from '@/features/exercises/NewExercisePage'
 import { ImportPage } from '@/features/share/ImportPage'
 import { HistoryPage } from '@/features/history/HistoryPage'
+import { MusclesPage } from '@/features/progress/MusclesPage'
 import { ProgressPage } from '@/features/progress/ProgressPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { WorkoutPage } from '@/features/workout/WorkoutPage'
@@ -33,6 +34,7 @@ const router = createBrowserRouter(
       { path: 'exercises/:exerciseId/edit', element: <NewExercisePage /> },
       { path: 'import', element: <ImportPage /> },
       { path: 'history', element: <HistoryPage /> },
+      { path: 'muscles', element: <MusclesPage /> },
       { path: 'progress', element: <ProgressPage /> },
       { path: 'workout', element: <WorkoutPage /> },
       { path: 'workout/add', element: <WorkoutExercisePickerPage /> },
