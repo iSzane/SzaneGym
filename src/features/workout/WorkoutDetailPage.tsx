@@ -13,9 +13,10 @@ import type { WorkoutExercise, WorkoutSet } from '@/db/types'
 import type { PerformedSet } from '@/domain/progression'
 import { deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
 import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
-import { bodyweightAt, effectiveLoad, loadKind, minWeight, type LoadKind } from '@/domain/load'
+import { bodyweightAt, loadKind, minWeight, setAmount, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
 import { SuggestionInfo } from './SuggestionInfo'
+import { PrBadge, Trend } from './Trend'
 
 interface Editing {
   set: WorkoutSet
@@ -164,7 +165,7 @@ export function WorkoutDetailPage() {
                           {s.rir != null && <span className="ml-1.5 text-xs text-muted">RIR {s.rir}</span>}
                         </span>
                         {trendNow != null && <Trend now={trendNow} before={trendBefore} />}
-                        {records.has(s.id) && <Trophy className="size-4 text-accent" aria-label="Rekord" />}
+                        {records.has(s.id) && <PrBadge />}
                         {s.targetReps != null && !r.prev && <span className="text-xs text-muted">
                           Ziel {r.kind === 'time' ? formatAmount(r.kind, s.targetReps) : `${formatLoad(r.kind, s.targetWeight, unit, true)} × ${s.targetReps}`}
                         </span>}
@@ -326,21 +327,6 @@ function Tile({ icon, value, label, tone }: { icon: ReactNode; value: string; la
       </div>
       <div className="mt-0.5 text-[11px] text-muted">{label}</div>
     </div>
-  )
-}
-
-/** Wert eines Satzes für den Vergleich: bewegte Last × Wdh. – bei Halteübungen die Sekunden */
-function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
-  return kind === 'time' ? reps : effectiveLoad(kind, weight, bodyweight) * reps
-}
-
-/** Pfeil ggü. letztem Mal: grün hoch = besser, rot runter = schlechter, nichts = gleich */
-function Trend({ now, before }: { now: number; before: number | undefined }) {
-  if (before == null || before <= 0 || Math.abs(now - before) < 0.005) return <span className="size-4" />
-  return now > before ? (
-    <ArrowUp className="size-4 text-success" strokeWidth={2.75} aria-label="besser als letztes Mal" />
-  ) : (
-    <ArrowDown className="size-4 text-danger" strokeWidth={2.75} aria-label="schlechter als letztes Mal" />
   )
 }
 

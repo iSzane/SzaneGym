@@ -27,6 +27,11 @@ export function effectiveLoad(kind: LoadKind, weight: number | undefined, bodywe
   return Math.max(0, weight ?? 0)
 }
 
+/** Wert eines Satzes für Vergleiche: bewegte Last × Wdh. – bei Halteübungen die Sekunden */
+export function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
+  return kind === 'time' ? reps : effectiveLoad(kind, weight, bodyweight) * reps
+}
+
 /** Woran Leistung gemessen wird: geschätztes 1RM, bei Körpergewicht ohne Gewichtseintrag die Wdh., bei Halteübungen die Sekunden */
 export type ScoreMetric = 'e1rm' | 'reps' | 'seconds'
 
