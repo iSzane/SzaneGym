@@ -177,6 +177,8 @@ export interface Settings {
   activePlanId?: string
   lastBackupAt?: number
   seedVersion: number
+  /** Standardplan wurde beim ersten Start schon angelegt (bzw. es gab schon Pläne) */
+  defaultPlanCreated?: boolean
 }
 
 export interface SettingRow<K extends keyof Settings = keyof Settings> {

@@ -14,7 +14,7 @@ import {
   reorderDayExercises,
 } from './plans'
 import { getSettings } from './settings'
-import { TEMPLATES, createPlanFromTemplate } from '@/domain/templates'
+import { TEMPLATES, createPlanFromTemplate, ensureDefaultPlan } from '@/domain/templates'
 import { BUILTIN_EXERCISES } from './seed/exercises'
 
 const ex = (key: string) => BUILTIN_EXERCISES.find((e) => e.key === key)!
@@ -102,5 +102,30 @@ describe('Vorlagen', () => {
     const days = await getDays(p1.id, db)
     expect(days.map((d) => d.name)).toEqual(['Push', 'Pull', 'Beine'])
     expect((await getDayExercises(days[0]!.id, db))[0]).toMatchObject({ sets: 3, repMin: 6, repMax: 10 })
+  })
+})
+
+describe('Standardplan beim ersten Start', () => {
+  it('wird einmal angelegt und aktiviert', async () => {
+    const db = await freshDb()
+    await ensureDefaultPlan(db)
+    await ensureDefaultPlan(db)
+    const plans = await db.plans.toArray()
+    expect(plans.map((p) => p.name)).toEqual(['OK / UK'])
+    expect((await getSettings(db)).activePlanId).toBe(plans[0]!.id)
+    const days = await getDays(plans[0]!.id, db)
+    expect(days.map((d) => d.name)).toEqual(['A Tag', 'B Tag', 'UK'])
+    expect(await Promise.all(days.map(async (d) => (await getDayExercises(d.id, db)).length))).toEqual([10, 9, 8])
+    // Gelöscht bleibt gelöscht
+    await db.plans.clear()
+    await ensureDefaultPlan(db)
+    expect(await db.plans.count()).toBe(0)
+  })
+
+  it('nicht, wenn es schon Pläne gibt', async () => {
+    const db = await freshDb()
+    await createPlan('Eigener Plan', db)
+    await ensureDefaultPlan(db)
+    expect((await db.plans.toArray()).map((p) => p.name)).toEqual(['Eigener Plan'])
   })
 })

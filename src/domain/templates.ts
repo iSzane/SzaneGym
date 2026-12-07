@@ -1,6 +1,7 @@
 import type { SzaneGymDB } from '@/db/db'
 import { db as defaultDb } from '@/db/db'
-import { createPlan, defaultPlanExercise, uniquePlanName } from '@/db/plans'
+import { createPlan, defaultPlanExercise, setActivePlan, uniquePlanName } from '@/db/plans'
+import { getSettings, setSetting } from '@/db/settings'
 import type { Plan, PlanExercise } from '@/db/types'
 import { newId } from '@/lib/id'
 
@@ -17,6 +18,57 @@ export interface PlanTemplate {
 
 /** Vorlagen – KONZEPT.md Anhang B. Alle Schlüssel müssen in seed/exercises.ts existieren (Test!). */
 export const TEMPLATES: PlanTemplate[] = [
+  {
+    // Lieblingsplan – wird beim ersten App-Start automatisch angelegt (ensureDefaultPlan)
+    id: 'ok_uk_ab',
+    name: 'OK / UK',
+    description: 'Zwei Oberkörper-Tage (A/B) mit Fokus Rücken, Schulter und Arme plus ein Unterkörper-Tag.',
+    frequency: '3× pro Woche',
+    days: [
+      {
+        name: 'A Tag',
+        exercises: [
+          ['pull_up', 2, 6, 12],
+          ['shoulder_press_machine', 2, 8, 12],
+          ['lat_pulldown_neutral', 2, 8, 12],
+          ['smith_incline_press', 2, 8, 12],
+          ['seated_cable_row', 2, 8, 12],
+          ['reverse_fly_machine', 2, 8, 12],
+          ['cable_lateral_raise', 2, 8, 12],
+          ['preacher_curl_machine', 3, 6, 12],
+          ['triceps_pushdown', 2, 8, 12],
+          ['hyperextension', 2, 8, 12],
+        ],
+      },
+      {
+        name: 'B Tag',
+        exercises: [
+          ['pull_up', 2, 8, 12],
+          ['wide_row_machine', 2, 8, 12],
+          ['smith_incline_press', 2, 8, 12],
+          ['lat_pulldown', 2, 8, 12],
+          ['pec_deck', 2, 8, 12],
+          ['cable_lateral_raise', 2, 8, 12],
+          ['preacher_curl', 2, 8, 12],
+          ['triceps_pushdown', 2, 8, 12],
+          ['hyperextension', 2, 8, 12],
+        ],
+      },
+      {
+        name: 'UK',
+        exercises: [
+          ['lying_leg_curl', 3, 6, 12],
+          ['leg_press', 3, 6, 12],
+          ['leg_extension', 3, 6, 12],
+          ['hip_abduction', 3, 6, 12],
+          ['hip_adduction', 3, 6, 12],
+          ['standing_calf_raise', 3, 6, 12],
+          ['hip_thrust_machine', 3, 6, 12],
+          ['hyperextension', 3, 6, 12],
+        ],
+      },
+    ],
+  },
   {
     id: 'ok_uk_v_form',
     name: 'OK / UK – Fokus Brust & Schulter (V-Form)',
@@ -221,4 +273,21 @@ export async function createPlanFromTemplate(templateId: string, db: SzaneGymDB 
     }
     return plan
   })
+}
+
+/** Vorlage, die beim ersten Start automatisch als aktiver Plan angelegt wird */
+export const DEFAULT_TEMPLATE_ID = 'ok_uk_ab'
+
+/**
+ * Beim allerersten Start den Standardplan anlegen und aktivieren – nur einmal und nur, wenn es noch keine Pläne gibt
+ * (wer schon Pläne hat oder den Standardplan löscht, bekommt ihn nicht erneut).
+ */
+export async function ensureDefaultPlan(db: SzaneGymDB = defaultDb): Promise<void> {
+  const settings = await getSettings(db)
+  if (settings.defaultPlanCreated) return
+  if ((await db.plans.count()) === 0) {
+    const plan = await createPlanFromTemplate(DEFAULT_TEMPLATE_ID, db)
+    await setActivePlan(plan.id, db)
+  }
+  await setSetting('defaultPlanCreated', true, db)
 }

@@ -4,6 +4,7 @@ import './index.css'
 import { App } from './app/App'
 import { db } from './db/db'
 import { ensureSeed } from './db/seed'
+import { ensureDefaultPlan } from './domain/templates'
 import { requestPersistentStorage } from './platform'
 
 const root = createRoot(document.getElementById('root')!)
@@ -11,6 +12,7 @@ const root = createRoot(document.getElementById('root')!)
 async function start() {
   try {
     await ensureSeed(db)
+    await ensureDefaultPlan(db)
   } catch (err) {
     console.error('Datenbank konnte nicht initialisiert werden', err)
     root.render(
