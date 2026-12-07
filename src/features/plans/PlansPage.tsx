@@ -223,12 +223,12 @@ export function PlansPage() {
 function MiniTile({ icon, value, label, tone }: { icon: React.ReactNode; value: string; label: string; tone?: 'up' | 'down' }) {
   const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   return (
-    <div className="rounded-xl bg-surface-2 p-2.5">
-      <div className={`flex items-center gap-1.5 text-lg leading-tight font-extrabold ${color}`}>
-        <span className={`flex shrink-0 [&>svg]:size-4 ${color || 'text-muted'}`}>{icon}</span>
+    <div className="flex flex-col items-center rounded-xl bg-surface-2 px-1 py-2.5 text-center whitespace-nowrap">
+      <div className={`flex items-center justify-center gap-1 text-[17px] leading-tight font-extrabold ${color}`}>
+        <span className={`flex shrink-0 [&>svg]:size-[15px] ${color || 'text-muted'}`}>{icon}</span>
         {value}
       </div>
-      <div className="text-[11px] text-muted">{label}</div>
+      <div className="mt-0.5 text-[10.5px] text-muted">{label}</div>
     </div>
   )
 }

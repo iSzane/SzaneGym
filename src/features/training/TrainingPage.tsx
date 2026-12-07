@@ -279,21 +279,21 @@ function StatTile({ icon, value, label, tone, to }: { icon: React.ReactNode; val
   const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   const content = (
     <>
-      <div className={`flex items-center gap-1.5 text-[22px] leading-tight font-extrabold ${color}`}>
-        <span className={`flex shrink-0 [&>svg]:size-[18px] ${color || 'text-muted'}`}>{icon}</span>
+      <div className={`flex items-center justify-center gap-1 text-[19px] leading-tight font-extrabold whitespace-nowrap ${color}`}>
+        <span className={`flex shrink-0 [&>svg]:size-4 ${color || 'text-muted'}`}>{icon}</span>
         {value}
       </div>
-      <div className="mt-0.5 flex items-center text-[11px] text-muted">
+      <div className="mt-0.5 text-center text-[10.5px] whitespace-nowrap text-muted">
         {label}
-        {to && <ChevronRight className="ml-auto size-3.5 shrink-0" />}
+        {to && <ChevronRight className="absolute top-1.5 right-1 size-3 text-muted" />}
       </div>
     </>
   )
   return to ? (
-    <Link to={to} className="rounded-[14px] bg-surface p-3 active:bg-surface-2" aria-label={`${label} – Verlauf öffnen`}>
+    <Link to={to} className="relative rounded-[14px] bg-surface px-1.5 py-3 active:bg-surface-2" aria-label={`${label} – Verlauf öffnen`}>
       {content}
     </Link>
   ) : (
-    <div className="rounded-[14px] bg-surface p-3">{content}</div>
+    <div className="rounded-[14px] bg-surface px-1.5 py-3">{content}</div>
   )
 }
