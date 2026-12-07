@@ -86,7 +86,7 @@ export function PlansPage() {
         title="Pläne"
         action={
           <div className="flex gap-2">
-            <Link to="/import" className={headerButton} aria-label="Plan importieren">
+            <Link to="/import" className={headerButton.replace('text-muted', 'text-accent')} aria-label="Plan importieren">
               <Download className="size-5" />
             </Link>
             <button onClick={() => setNewOpen(true)} className={`${headerButton} !bg-accent !text-bg`} aria-label="Neuer Plan">
@@ -225,7 +225,7 @@ function MiniTile({ icon, value, label, tone }: { icon: React.ReactNode; value: 
   return (
     <div className="flex flex-col items-center rounded-xl bg-surface-2 px-1 py-2.5 text-center whitespace-nowrap">
       <div className={`flex items-center justify-center gap-1 text-[17px] leading-tight font-extrabold ${color}`}>
-        <span className={`flex shrink-0 [&>svg]:size-[15px] ${color || 'text-muted'}`}>{icon}</span>
+        <span className={`flex shrink-0 [&>svg]:size-[15px] ${color || 'text-accent'}`}>{icon}</span>
         {value}
       </div>
       <div className="mt-0.5 text-[10.5px] text-muted">{label}</div>

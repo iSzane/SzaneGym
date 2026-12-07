@@ -108,12 +108,12 @@ export function WorkoutDetailPage() {
                   toast(err instanceof Error ? err.message : 'Teilen fehlgeschlagen')
                 }
               }}
-              className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted"
+              className="flex size-11 items-center justify-center rounded-xl bg-surface text-accent"
               aria-label="Training als PDF teilen"
             >
               <Share2 className="size-5" />
             </button>
-            <button onClick={() => setDeleteOpen(true)} className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Training löschen">
+            <button onClick={() => setDeleteOpen(true)} className="flex size-11 items-center justify-center rounded-xl bg-surface text-accent" aria-label="Training löschen">
               <Trash2 className="size-5" />
             </button>
           </div>
@@ -433,7 +433,7 @@ function Tile({ icon, value, label, tone }: { icon: ReactNode; value: string; la
   return (
     <div className="rounded-2xl bg-surface p-3">
       <div className={`flex items-center gap-2 text-xl font-extrabold ${color}`}>
-        <span className={`flex shrink-0 [&>svg]:size-5 ${color || 'text-muted'}`}>{icon}</span>
+        <span className={`flex shrink-0 [&>svg]:size-5 ${color || 'text-accent'}`}>{icon}</span>
         {value}
       </div>
       <div className="mt-0.5 text-[11px] text-muted">{label}</div>

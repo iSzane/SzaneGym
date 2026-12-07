@@ -112,6 +112,8 @@ export interface Workout {
   rating?: number
   /** Optionale Begründung der Bewertung */
   ratingNote?: string
+  /** Geplante Sätze beim Beenden (inkl. nicht gemachter) – für „x/y Sets“ in der Historie; fehlt bei älteren Trainings */
+  plannedSets?: number
 }
 
 /** Woraus ein Vorschlag entstanden ist – für die „Warum?“-Erklärung */

@@ -498,10 +498,12 @@ export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultD
     const workout = await db.workouts.get(workoutId)
     const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
     let completed = 0
+    let planned = 0
     let newRecords = 0
     for (const we of wes) {
       const sets = await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()
       const open = sets.filter((s) => !s.completedAt)
+      planned += sets.length
       await db.workoutSets.bulkDelete(open.map((s) => s.id))
       const done = sets.filter((s) => s.completedAt)
       if (done.length === 0) {
@@ -516,7 +518,7 @@ export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultD
       await db.workouts.delete(workoutId)
       return null
     }
-    await db.workouts.update(workoutId, { endedAt: Date.now(), ...cleanFeedback(feedback) })
+    await db.workouts.update(workoutId, { endedAt: Date.now(), plannedSets: planned, ...cleanFeedback(feedback) })
     return { workoutId, newRecords }
   })
 }

@@ -1,13 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarDays, ChevronDown, ClipboardList, Clock, History, Star, Trash2 } from 'lucide-react'
+import { CalendarDays, ChevronDown, ClipboardList, Clock, History, Layers, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { ConfirmSheet } from '@/components/ui/Sheet'
-import { toast } from '@/components/ui/Toast'
 import { workoutSummaries, type WorkoutSummary } from '@/db/stats'
-import { discardWorkout } from '@/db/workouts'
 import { formatDelta, formatDuration } from '@/features/workout/formatStats'
 
 interface MonthGroup {
@@ -37,7 +34,6 @@ export function HistoryPage() {
   const summaries = useLiveQuery(() => workoutSummaries(), [])
   // Standard: alle Monate zugeklappt – danach gilt, was der Nutzer ein-/ausgeklappt hat
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
-  const [deleting, setDeleting] = useState<WorkoutSummary | null>(null)
 
   if (!summaries) return <PageHeader title="Historie" />
   const months = groupByMonth(summaries)
@@ -76,15 +72,18 @@ export function HistoryPage() {
                           <ClipboardList className="size-5 shrink-0 text-accent" />
                           <span className="truncate text-[17px] font-semibold text-accent">{s.workout.name}</span>
                         </span>
-                        <span className="flex flex-wrap items-center gap-2 pl-[30px]">
-                          <Chip icon={<CalendarDays className="size-3.5" />}>
-                            {new Date(s.workout.startedAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        <span className="flex flex-wrap items-center gap-1.5 pl-[30px]">
+                          <Chip icon={<CalendarDays className="size-3" />}>
+                            {new Date(s.workout.startedAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
                           </Chip>
                           <DeltaChip delta={s.delta} />
-                          <Chip icon={<Clock className="size-3.5" />}>{formatDuration(s.durationMs)}</Chip>
+                          <Chip icon={<Clock className="size-3" />}>{formatDuration(s.durationMs)}</Chip>
+                          <Chip icon={<Layers className="size-3" />}>
+                            {s.workout.plannedSets ? `${s.setCount}/${Math.max(s.workout.plannedSets, s.setCount)}` : s.setCount} Sets
+                          </Chip>
                           {s.workout.rating && (
-                            <span className="flex h-7 items-center gap-1 rounded-full bg-surface-2 px-2.5 text-[13px] font-semibold text-warn" aria-label={`Bewertung ${s.workout.rating} von 5 Sternen`}>
-                              <Star className="size-3.5 fill-warn" />
+                            <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 text-xs font-semibold text-warn" aria-label={`Bewertung ${s.workout.rating} von 5 Sternen`}>
+                              <Star className="size-3 fill-warn" />
                               {s.workout.rating}/5
                             </span>
                           )}
@@ -93,13 +92,6 @@ export function HistoryPage() {
                           <span className="truncate pl-[30px] text-xs text-muted">{[s.workout.notes === 'Import aus Datei' ? '' : s.workout.notes, s.workout.ratingNote].filter(Boolean).join(' – ')}</span>
                         )}
                       </Link>
-                      <button
-                        onClick={() => setDeleting(s)}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted active:bg-surface-2"
-                        aria-label={`${s.workout.name} vom ${new Date(s.workout.startedAt).toLocaleDateString('de-DE')} löschen`}
-                      >
-                        <Trash2 className="size-5" />
-                      </button>
                     </li>
                   ))}
                 </ul>
@@ -109,30 +101,13 @@ export function HistoryPage() {
         })}
       </div>
 
-      <ConfirmSheet
-        open={!!deleting}
-        title="Training löschen?"
-        text={
-          deleting
-            ? `„${deleting.workout.name}“ vom ${new Date(deleting.workout.startedAt).toLocaleDateString('de-DE')} wird mit allen Sätzen gelöscht. Das lässt sich nicht rückgängig machen.`
-            : ''
-        }
-        confirmLabel="Löschen"
-        danger
-        onClose={() => setDeleting(null)}
-        onConfirm={async () => {
-          if (!deleting) return
-          await discardWorkout(deleting.workout.id)
-          toast('Training gelöscht')
-        }}
-      />
     </>
   )
 }
 
 function Chip({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <span className="flex h-7 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[13px] text-text/90">
+    <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 text-xs whitespace-nowrap text-text/90">
       <span className="text-muted">{icon}</span>
       {children}
     </span>
@@ -144,7 +119,7 @@ function DeltaChip({ delta }: { delta: number | null }) {
   const tone = delta == null ? 'flat' : delta > 0.0005 ? 'up' : delta < -0.0005 ? 'down' : 'flat'
   return (
     <span
-      className={`flex h-7 items-center rounded-full bg-surface-2 px-3 text-[13px] font-semibold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : 'text-muted'}`}
+      className={`flex h-6 shrink-0 items-center rounded-full bg-surface-2 px-2 text-xs font-semibold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : 'text-muted'}`}
     >
       {delta == null ? 'neu' : formatDelta(delta)}
     </span>
