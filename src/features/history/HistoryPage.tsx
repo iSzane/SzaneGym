@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarDays, ChevronDown, ClipboardList, Clock, History, Trash2 } from 'lucide-react'
+import { CalendarDays, ChevronDown, ClipboardList, Clock, History, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -82,7 +82,16 @@ export function HistoryPage() {
                           </Chip>
                           <DeltaChip delta={s.delta} />
                           <Chip icon={<Clock className="size-3.5" />}>{formatDuration(s.durationMs)}</Chip>
+                          {s.workout.rating && (
+                            <span className="flex h-7 items-center gap-1 rounded-full bg-surface-2 px-2.5 text-[13px] font-semibold text-warn" aria-label={`Bewertung ${s.workout.rating} von 5 Sternen`}>
+                              <Star className="size-3.5 fill-warn" />
+                              {s.workout.rating}/5
+                            </span>
+                          )}
                         </span>
+                        {(s.workout.ratingNote || (s.workout.notes && s.workout.notes !== 'Import aus Datei')) && (
+                          <span className="truncate pl-[30px] text-xs text-muted">{[s.workout.notes === 'Import aus Datei' ? '' : s.workout.notes, s.workout.ratingNote].filter(Boolean).join(' – ')}</span>
+                        )}
                       </Link>
                       <button
                         onClick={() => setDeleting(s)}

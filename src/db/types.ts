@@ -106,7 +106,12 @@ export interface Workout {
   startedAt: number
   /** undefined = Training läuft noch */
   endedAt?: number
+  /** Eigene Notiz zum Training */
   notes: string
+  /** Bewertung am Ende: 1 (schlecht) bis 5 (sehr gut) */
+  rating?: number
+  /** Optionale Begründung der Bewertung */
+  ratingNote?: string
 }
 
 /** Woraus ein Vorschlag entstanden ist – für die „Warum?“-Erklärung */
@@ -137,7 +142,10 @@ export interface WorkoutExercise {
   planExerciseId?: string
   orderIndex: number
   supersetGroup?: number
+  /** Hinweis aus dem Plan */
   notes: string
+  /** Eigene Notiz zur Übung in diesem Training (z. B. „Schulter zwickt“) */
+  note?: string
   suggestionType?: SuggestionType
   suggestionAccepted?: boolean
   /** Ursprünglicher Vorschlag (für „Übernehmen“ nach „Verwerfen“) */
@@ -146,6 +154,8 @@ export interface WorkoutExercise {
   suggestionReps?: number[]
   /** Gewicht des letzten Trainings dieser Übung */
   previousWeight?: number
+  /** Startgewicht wurde aus ähnlichen Übungen geschätzt (Übung noch nie trainiert) */
+  estimatedStart?: boolean
   // Momentaufnahme der Plan-Vorgaben – der Verlauf bleibt so auch nach Planänderungen korrekt
   repMin?: number
   repMax?: number

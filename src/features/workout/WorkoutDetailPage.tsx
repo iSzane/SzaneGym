@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Clock, Dumbbell, Equal, Layers, Minus, Pencil, Trash2, Trophy } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Share2, Dumbbell, Equal, Layers, Minus, NotebookPen, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -9,9 +9,14 @@ import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/settings'
 import { workoutSummaries } from '@/db/stats'
-import type { WorkoutExercise, WorkoutSet } from '@/db/types'
+import type { Workout, WorkoutExercise, WorkoutSet } from '@/db/types'
 import type { PerformedSet } from '@/domain/progression'
-import { deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
+import { addFinishedSet, deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, setExerciseNote, setWorkoutFeedback, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
+import { loadExportWorkouts } from '@/db/exportData'
+import { exportFileName, workoutsToPdfLines } from '@/domain/exportData'
+import { buildPdf } from '@/domain/pdf'
+import { shareBytes } from '@/platform/share'
+import { RATING_LABELS, StarRating } from '@/components/ui/StarRating'
 import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
 import { bodyweightAt, loadKind, minWeight, setAmount, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
@@ -19,10 +24,13 @@ import { SuggestionInfo } from './SuggestionInfo'
 import { PrBadge, Trend } from './Trend'
 
 interface Editing {
-  set: WorkoutSet
+  /** Fehlt beim Nachtragen eines neuen Satzes */
+  set?: WorkoutSet
   we: WorkoutExercise
   name: string
   kind: LoadKind
+  /** Letzter Satz der Übung – Vorbelegung beim Nachtragen */
+  last?: WorkoutSet
 }
 
 /** Zusammenfassung direkt nach dem Training und Detailansicht (inkl. Korrigieren) aus dem Verlauf. */
@@ -36,6 +44,8 @@ export function WorkoutDetailPage() {
   const unit = settings?.unit ?? 'kg'
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [noteFor, setNoteFor] = useState<{ we: WorkoutExercise; name: string } | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
 
   const data = useLiveQuery(async () => {
     const summary = (await workoutSummaries()).find((s) => s.workout.id === workoutId)
@@ -81,9 +91,32 @@ export function WorkoutDetailPage() {
         title={state?.justFinished ? 'Geschafft! 💪' : summary.workout.name}
         backTo={state?.justFinished ? '/' : (state?.back ?? '/history')}
         action={
-          <button onClick={() => setDeleteOpen(true)} className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Training löschen">
-            <Trash2 className="size-5" />
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={async () => {
+                try {
+                  const [w] = await loadExportWorkouts({ workoutId })
+                  if (!w) return
+                  const res = await shareBytes(
+                    exportFileName('pdf', summary.workout.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'training'),
+                    buildPdf(workoutsToPdfLines([w], { title: w.name, owner: settings?.userName }), w.name),
+                    'application/pdf',
+                    w.name,
+                  )
+                  if (res !== 'cancelled') toast(res === 'downloaded' ? 'PDF heruntergeladen' : 'Training geteilt')
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'Teilen fehlgeschlagen')
+                }
+              }}
+              className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted"
+              aria-label="Training als PDF teilen"
+            >
+              <Share2 className="size-5" />
+            </button>
+            <button onClick={() => setDeleteOpen(true)} className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Training löschen">
+              <Trash2 className="size-5" />
+            </button>
+          </div>
         }
       />
       <div className="space-y-3 px-4 pb-8 tabular-nums">
@@ -111,6 +144,8 @@ export function WorkoutDetailPage() {
           </div>
         )}
 
+        <FeedbackCard key={summary.workout.id} workout={summary.workout} />
+
         {next.length > 0 && (
           <section className="rounded-2xl bg-surface p-3.5">
             <h2 className="mb-2 font-bold">Fürs nächste Mal</h2>
@@ -130,6 +165,11 @@ export function WorkoutDetailPage() {
                 {r.name}
                 {r.volume > 0 && !r.prev && <span className="shrink-0 text-sm font-semibold text-accent">{formatNumber(Math.round(kgToDisplay(r.volume, unit)))} {unit}</span>}
               </h2>
+              {r.we.note && (
+                <button onClick={() => { setNoteDraft(r.we.note ?? ''); setNoteFor({ we: r.we, name: r.name }) }} className="mb-1.5 block w-full text-left text-xs text-warn">
+                  ✏️ {r.we.note}
+                </button>
+              )}
               {r.prev && (
                 <div className={cmpGrid + ' pb-1 text-[11px] font-bold tracking-wider text-muted uppercase'}>
                   <span>Dieses Training</span>
@@ -184,6 +224,20 @@ export function WorkoutDetailPage() {
                 ))}
               </ul>
               {r.prev && <TotalRow kind={r.kind} unit={unit} amounts={r.amounts} prev={r.prev} />}
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => setEditing({ we: r.we, name: r.name, kind: r.kind, last: r.sets[r.sets.length - 1] })}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
+                >
+                  <Plus className="size-3.5" /> Satz nachtragen
+                </button>
+                <button
+                  onClick={() => { setNoteDraft(r.we.note ?? ''); setNoteFor({ we: r.we, name: r.name }) }}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
+                >
+                  <NotebookPen className="size-3.5" /> {r.we.note ? 'Notiz ändern' : 'Notiz'}
+                </button>
+              </div>
             </section>
           )
         })}
@@ -196,7 +250,29 @@ export function WorkoutDetailPage() {
         )}
       </div>
 
-      <EditSetSheet key={editing?.set.id} editing={editing} unit={unit} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/history', { replace: true })} />
+      <Sheet open={!!noteFor} onClose={() => setNoteFor(null)} title="Notiz">
+        <p className="mb-2 text-sm text-muted">{noteFor?.name}</p>
+        <textarea
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          placeholder="z. B. Schulter zwickt, Sitz Stufe 4"
+          rows={3}
+          maxLength={300}
+          className="mb-3 w-full rounded-xl bg-surface-2 p-3 text-base outline-none"
+        />
+        <button
+          onClick={async () => {
+            if (!noteFor) return
+            await setExerciseNote(noteFor.we.id, noteDraft)
+            setNoteFor(null)
+          }}
+          className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg"
+        >
+          Speichern
+        </button>
+      </Sheet>
+
+      <EditSetSheet key={editing?.set?.id ?? editing?.we.id} editing={editing} unit={unit} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/history', { replace: true })} />
 
       <ConfirmSheet
         open={deleteOpen}
@@ -246,16 +322,46 @@ function NextRow({ n, unit }: { n: NextSuggestion; unit: 'kg' | 'lbs' }) {
   )
 }
 
+/** Bewertung (Sterne + Begründung) und Notiz zum Training – direkt bearbeitbar */
+function FeedbackCard({ workout }: { workout: Workout }) {
+  // Eine Textbox für Begründung und Notiz (ältere getrennte Begründungen werden übernommen)
+  const initialNotes = [workout.notes === 'Import aus Datei' ? '' : workout.notes, workout.ratingNote].filter(Boolean).join(' – ')
+  const [notes, setNotes] = useState(initialNotes)
+  const rating = workout.rating
+  return (
+    <section className="rounded-2xl bg-surface p-3.5">
+      <div className="flex items-center justify-between">
+        <h2 className="font-bold">Bewertung</h2>
+        <span className="text-sm font-semibold text-warn">{rating ? RATING_LABELS[rating] : ''}</span>
+      </div>
+      <div className="-ml-2">
+        <StarRating value={rating} onChange={(v) => void setWorkoutFeedback(workout.id, { rating: v })} />
+      </div>
+      <textarea
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        onBlur={() => notes.trim() !== initialNotes && void setWorkoutFeedback(workout.id, { notes, ratingNote: '' })}
+        placeholder={rating ? 'Warum? Notiz zum Training (optional)' : 'Notiz zum Training (optional)'}
+        rows={2}
+        maxLength={500}
+        className="mt-1 w-full rounded-xl bg-surface-2 p-3 text-base outline-none"
+      />
+    </section>
+  )
+}
+
 function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: Editing | null; unit: 'kg' | 'lbs'; onClose: () => void; onDeletedWorkout: () => void }) {
   const set = editing?.set
-  const [weight, setWeight] = useState(set?.actualWeight ?? 0)
-  const [reps, setReps] = useState(set?.actualReps ?? 0)
+  const adding = !!editing && !set
+  const base = set ?? editing?.last
+  const [weight, setWeight] = useState(base?.actualWeight ?? 0)
+  const [reps, setReps] = useState(base?.actualReps ?? 0)
   const [rir, setRir] = useState<number | undefined>(set?.rir)
   const step = displayStep(editing?.we.weightStep || 2.5, unit)
   const kind = editing?.kind ?? 'weight'
 
   return (
-    <Sheet open={!!editing} onClose={onClose} title={editing?.name ?? 'Satz'}>
+    <Sheet open={!!editing} onClose={onClose} title={adding ? `Satz nachtragen · ${editing?.name}` : (editing?.name ?? 'Satz')}>
       <div className="space-y-3">
         {kind !== 'time' && (
           <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
@@ -275,7 +381,7 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
           <span className="text-sm font-medium">{kind === 'time' ? 'Sekunden' : 'Wiederholungen'}</span>
           <Stepper label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'} value={reps} step={kind === 'time' ? 5 : 1} min={0} max={kind === 'time' ? 3600 : 100} onChange={setReps} />
         </div>
-        {set?.setType !== 'warmup' && (
+        {(adding || set?.setType !== 'warmup') && (
           <div className="flex items-center gap-1.5">
             <span className="w-12 pl-1 text-[11px] font-bold tracking-wider text-muted">RIR</span>
             {[0, 1, 2, 3].map((v) => (
@@ -291,16 +397,21 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
         )}
         <button
           onClick={async () => {
-            if (!set) return
-            await updateFinishedSet(set.id, { weight: kind === 'time' ? undefined : weight, reps, rir })
-            toast('Satz korrigiert')
+            const input = { weight: kind === 'time' ? undefined : weight, reps, rir }
+            if (editing && !set) {
+              await addFinishedSet(editing.we.id, input)
+              toast('Satz nachgetragen')
+            } else if (set) {
+              await updateFinishedSet(set.id, input)
+              toast('Satz korrigiert')
+            }
             onClose()
           }}
           className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg"
         >
           Speichern
         </button>
-        <button
+        {!adding && <button
           onClick={async () => {
             if (!set) return
             const { workoutDeleted } = await deleteFinishedSet(set.id)
@@ -311,7 +422,7 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-warn"
         >
           <Trash2 className="size-4" /> Satz löschen
-        </button>
+        </button>}
       </div>
     </Sheet>
   )

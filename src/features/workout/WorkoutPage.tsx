@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Check, ChevronDown, Dumbbell, Flame, History, Layers, Minus, MoreVertical, Plus, Repeat, SkipForward, Timer, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, Dumbbell, Flame, History, Layers, Minus, MoreVertical, NotebookPen, Plus, Repeat, SkipForward, Timer, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
@@ -18,9 +18,12 @@ import {
   finishWorkout,
   getExerciseSets,
   getRunningWorkout,
+  lastExerciseNote,
   removeSet,
   removeWorkoutExercise,
+  setExerciseNote,
 } from '@/db/workouts'
+import { StarRating, RATING_LABELS } from '@/components/ui/StarRating'
 import type { PerformedSet } from '@/domain/progression'
 import { displayStep, displayToKg, formatLoad, formatNumber, formatSigned, formatRepRange, formatRest, kgToDisplay } from '@/lib/format'
 import { formatDelta, formatLastSets } from './formatStats'
@@ -41,6 +44,8 @@ interface Row {
   kind: LoadKind
   /** Beste Werte aller früheren Trainings (null = noch nie trainiert) – für „PR“ schon während des Trainings */
   prior: { e1rm: number; load: number } | null
+  /** Notiz aus einem früheren Training dieser Übung */
+  lastNote?: { note: string; at: number }
 }
 
 /** Persönliche Rekorde schon im laufenden Training: Sätze, die den bisherigen Bestwert (früher + heute) übertreffen */
@@ -87,6 +92,8 @@ export function WorkoutPage() {
   const [currentId, setCurrentId] = useState<string | null>(() => (location.state as { focus?: string } | null)?.focus ?? null)
   const [finishOpen, setFinishOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [rating, setRating] = useState<number | undefined>()
+  const [workoutNote, setWorkoutNote] = useState('')
   const stopRest = useRestTimer((s) => s.stop)
 
   const data = useLiveQuery(async () => {
@@ -107,6 +114,7 @@ export function WorkoutPage() {
           sets: await getExerciseSets(we.id),
           last: sessions[0]?.sets ?? [],
           kind,
+          lastNote: await lastExerciseNote(we.exerciseId, workout.startedAt),
           prior: all.length ? { e1rm: Math.max(...all.map((p, k) => e1rm(loads[k]!, p.reps))), load: Math.max(...loads) } : null,
         }
       }),
@@ -147,7 +155,7 @@ export function WorkoutPage() {
   }
 
   const finish = async () => {
-    const res = await finishWorkout(workout.id)
+    const res = await finishWorkout(workout.id, db, { rating, notes: workoutNote })
     stopRest()
     if (!res) {
       toast('Kein Satz erledigt – Training verworfen')
@@ -296,6 +304,21 @@ export function WorkoutPage() {
             ? `Noch ${openSets} ${openSets === 1 ? 'offener Satz' : 'offene Sätze'} – ${openSets === 1 ? 'er wird' : 'sie werden'} nicht gespeichert.`
             : 'Alle Sätze erledigt. Stark! 💪'}
         </p>
+        <div className="mb-4 rounded-2xl bg-surface-2 p-3">
+          <p className="text-sm font-semibold">Wie war das Training?</p>
+          <div className="mt-1 flex items-center justify-between">
+            <StarRating value={rating} onChange={setRating} />
+            <span className="text-sm font-semibold text-warn">{rating ? RATING_LABELS[rating] : ''}</span>
+          </div>
+          <textarea
+            value={workoutNote}
+            onChange={(e) => setWorkoutNote(e.target.value)}
+            placeholder={rating ? 'Warum? Notiz zum Training (optional)' : 'Notiz zum Training (optional)'}
+            rows={2}
+            maxLength={500}
+            className="mt-2 w-full rounded-xl bg-surface p-3 text-base outline-none"
+          />
+        </div>
         <button onClick={() => void finish()} className="mb-2 h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg">
           Training beenden
         </button>
@@ -344,6 +367,8 @@ function ExerciseCard({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
+  const [noteDraft, setNoteDraft] = useState('')
   const startRest = useRestTimer((s) => s.start)
   const navigate = useNavigate()
   const untouched = sets.every((s) => !s.completedAt)
@@ -398,6 +423,20 @@ function ExerciseCard({
             {kind === 'time' ? '' : ' Wdh.'} · Pause {formatRest(we.restSeconds ?? 120)}
           </p>
           {we.notes && <p className="mt-1 text-xs text-text/80">📝 {we.notes}</p>}
+          {we.note ? (
+            <button onClick={() => { setNoteDraft(we.note ?? ''); setNoteOpen(true) }} className="mt-1 block w-full text-left text-xs text-warn">
+              ✏️ {we.note}
+            </button>
+          ) : (
+            row.lastNote && (
+              <button
+                onClick={() => { setNoteDraft(''); setNoteOpen(true) }}
+                className="mt-1 block w-full text-left text-xs text-muted"
+              >
+                Letzte Notiz ({new Date(row.lastNote.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}): {row.lastNote.note}
+              </button>
+            )
+          )}
         </div>
         <button
           onClick={() => setHistoryOpen(!historyOpen)}
@@ -456,7 +495,11 @@ function ExerciseCard({
               Letztes Mal {lastText}
             </>
           ) : (
-            kind === 'weight' ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran.' : 'Erstes Mal – schau, was geht.'
+            we.estimatedStart
+              ? 'Erstes Mal – Startgewicht aus ähnlichen Übungen geschätzt. Taste dich heran.'
+              : kind === 'weight'
+                ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran.'
+                : 'Erstes Mal – schau, was geht.'
           )}
           {we.suggestionType && (
             <span className="ml-auto">
@@ -544,7 +587,30 @@ function ExerciseCard({
         </button>
       )}
 
+      <Sheet open={noteOpen} onClose={() => setNoteOpen(false)} title="Notiz">
+        <p className="mb-2 text-sm text-muted">{exercise?.name} – gilt nur für dieses Training und erscheint beim nächsten Mal als Erinnerung.</p>
+        <textarea
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          placeholder="z. B. Schulter zwickt, Sitz Stufe 4"
+          rows={3}
+          maxLength={300}
+          autoFocus
+          className="mb-3 w-full rounded-xl bg-surface-2 p-3 text-base outline-none"
+        />
+        <button
+          onClick={async () => {
+            await setExerciseNote(we.id, noteDraft)
+            setNoteOpen(false)
+          }}
+          className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg"
+        >
+          Speichern
+        </button>
+      </Sheet>
+
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={exercise?.name ?? 'Übung'}>
+        <SheetAction icon={NotebookPen} label={we.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'} onClick={() => { setMenuOpen(false); setNoteDraft(we.note ?? ''); setNoteOpen(true) }} />
         <SheetAction icon={Plus} label="Satz hinzufügen" onClick={() => { setMenuOpen(false); void addSet(we.id) }} />
         <SheetAction icon={Flame} label="Aufwärmsatz hinzufügen" onClick={() => { setMenuOpen(false); void addWarmupSet(we.id) }} />
         {sets.some((s) => !s.completedAt) && (

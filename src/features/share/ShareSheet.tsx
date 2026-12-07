@@ -1,4 +1,4 @@
-import { FileText, MessageSquareText, QrCode } from 'lucide-react'
+import { FileText, FileType2, MessageSquareText, QrCode } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
@@ -12,7 +12,9 @@ import {
   type PlanFile,
 } from '@/domain/shareFormat'
 import { platformKind } from '@/platform'
-import { shareFile, shareText, type ShareResult } from '@/platform/share'
+import { shareBytes, shareFile, shareText, type ShareResult } from '@/platform/share'
+import { planToPdfLines } from '@/domain/exportData'
+import { buildPdf } from '@/domain/pdf'
 
 interface Prepared {
   file: PlanFile
@@ -20,6 +22,7 @@ interface Prepared {
   code: string
   text: string
   fileName: string
+  pdf: Uint8Array
 }
 
 export function ShareSheet({ planId, open, onClose }: { planId: string; open: boolean; onClose: () => void }) {
@@ -39,6 +42,7 @@ export function ShareSheet({ planId, open, onClose }: { planId: string; open: bo
         code: encodePlanCode(file),
         text: planToReadableText(file),
         fileName: planFileName(file),
+        pdf: buildPdf(planToPdfLines(file), file.plan.name),
       })
     })
     return () => {
@@ -92,6 +96,13 @@ export function ShareSheet({ planId, open, onClose }: { planId: string; open: bo
           text="Übersicht zum Anschauen – ohne App lesbar"
           disabled={!prepared}
           onClick={() => prepared && void run(() => shareText(prepared.text, prepared.file.plan.name))}
+        />
+        <ShareOption
+          icon={FileType2}
+          title="Als PDF senden"
+          text="Zum Ansehen und Ausdrucken – für alle lesbar, ohne App"
+          disabled={!prepared}
+          onClick={() => prepared && void run(() => shareBytes(prepared.fileName.replace(/.[^.]+$/, '') + '.pdf', prepared.pdf, 'application/pdf', prepared.file.plan.name))}
         />
       </div>
     </Sheet>

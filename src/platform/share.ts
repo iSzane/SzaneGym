@@ -31,6 +31,25 @@ export async function shareFile(fileName: string, content: string, title: string
   return 'downloaded'
 }
 
+/** Binärdatei (z. B. PDF) teilen – Android: Teilen-Menü, Web: Web Share API, sonst Download */
+export async function shareBytes(fileName: string, bytes: Uint8Array, mime: string, title: string): Promise<ShareResult> {
+  if (isNative()) {
+    let bin = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    const { uri } = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache })
+    return guard(() => Share.share({ title, files: [uri], dialogTitle: title }))
+  }
+  const file = new File([bytes as BlobPart], fileName, { type: mime })
+  if (navigator.canShare?.({ files: [file] })) return guard(() => navigator.share({ files: [file], title }))
+  const url = URL.createObjectURL(file)
+  const a = Object.assign(document.createElement('a'), { href: url, download: fileName })
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return 'downloaded'
+}
+
 export async function shareText(text: string, title: string): Promise<ShareResult> {
   if (isNative()) return guard(() => Share.share({ text, dialogTitle: title }))
   if (navigator.share && navigator.canShare?.({ text }) !== false) return guard(() => navigator.share({ text }))

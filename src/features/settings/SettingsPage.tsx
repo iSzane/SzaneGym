@@ -16,7 +16,10 @@ import {
   restoreBackup,
   type BackupFile,
 } from '@/domain/backup'
-import { shareFile } from '@/platform/share'
+import { shareBytes, shareFile } from '@/platform/share'
+import { loadExportWorkouts } from '@/db/exportData'
+import { exportFileName, workoutsToCsv, workoutsToPdfLines } from '@/domain/exportData'
+import { buildPdf } from '@/domain/pdf'
 import { relativeDay } from '@/db/stats'
 import type { Settings } from '@/db/types'
 import { isStandalone, platformKind } from '@/platform'
@@ -49,6 +52,28 @@ export function SettingsPage() {
       toast(res === 'downloaded' ? 'Backup heruntergeladen' : 'Backup geteilt – speichere es z. B. in Drive oder iCloud')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Backup fehlgeschlagen')
+    }
+  }
+
+  const doExport = async (kind: 'csv' | 'pdf') => {
+    try {
+      const workouts = await loadExportWorkouts(kind === 'pdf' ? { since: Date.now() - 30 * 86_400_000 } : {})
+      if (workouts.length === 0) {
+        toast(kind === 'pdf' ? 'Keine Trainings in den letzten 30 Tagen' : 'Noch keine Trainings zum Exportieren')
+        return
+      }
+      const res =
+        kind === 'csv'
+          ? await shareFile(exportFileName('csv', 'trainings'), workoutsToCsv(workouts), 'SzaneGym Trainings (CSV)')
+          : await shareBytes(
+              exportFileName('pdf', 'bericht'),
+              buildPdf(workoutsToPdfLines(workouts, { title: 'Trainingsbericht – letzte 30 Tage', owner: settings?.userName }), 'SzaneGym Trainingsbericht'),
+              'application/pdf',
+              'SzaneGym Trainingsbericht',
+            )
+      if (res !== 'cancelled') toast(res === 'downloaded' ? 'Datei heruntergeladen' : 'Export geteilt')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export fehlgeschlagen')
     }
   }
 
@@ -181,6 +206,16 @@ export function SettingsPage() {
                 e.target.value = ''
               }}
             />
+          </Row>
+          <Row label="Trainings als CSV" hint="Alle Sätze für Excel/Numbers">
+            <button onClick={() => void doExport('csv')} className="h-11 rounded-lg bg-surface-2 px-4 font-semibold">
+              Exportieren
+            </button>
+          </Row>
+          <Row label="Bericht als PDF" hint="Letzte 30 Tage – z. B. per WhatsApp teilen">
+            <button onClick={() => void doExport('pdf')} className="h-11 rounded-lg bg-surface-2 px-4 font-semibold">
+              Teilen
+            </button>
           </Row>
           <p className="px-4 py-3 text-xs text-muted">
             Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig und speichere die Datei in der Cloud
