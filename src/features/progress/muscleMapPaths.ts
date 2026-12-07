@@ -50,7 +50,6 @@ export const BACK_HALF: BodyPath[] = [
   { muscle: 'glutes', d: 'M99 189 L75 185 Q64 195 64 213 Q68 231 84 235 Q96 233 99 223 Z' },
   { muscle: 'hamstrings', d: 'M66 236 Q60 262 62 289 L72 297 Q74 267 78 241 Z' },
   { muscle: 'hamstrings', d: 'M80 241 Q92 245 94 263 Q92 285 84 299 L74 297 Q76 267 80 241 Z' },
-  { muscle: 'adductors', d: 'M95 237 L99 237 L97 263 Q93 253 95 237 Z' },
   { d: 'M66 300 Q72 296 78 297 Q88 300 88 308 Q84 314 76 314 Q67 312 66 306 Z' },
   { muscle: 'calves', d: 'M67 316 Q60 332 62 353 Q66 373 75 381 Q77 352 76 317 Z' },
   { muscle: 'calves', d: 'M78 316 Q88 324 89 347 Q87 371 78 383 Q78 350 78 317 Z' },
