@@ -1,30 +1,45 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Scale, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Dumbbell, Percent, Plus, Ruler, Scale, Trash2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
-import { bmi, bodyEntries, dayStart, deleteBodyEntry, saveBodyEntry, weightChange } from '@/db/body'
+import { bmi, bodyEntries, dayStart, deleteBodyEntry, saveBodyEntry } from '@/db/body'
 import { useSettings } from '@/db/settings'
 import type { BodyEntry } from '@/db/types'
 import { displayToKg, formatNumber, kgToDisplay } from '@/lib/format'
 
-/** Körperdaten: Gewicht (mit Verlauf), Körperfett, Bauchumfang, BMI */
+type Metric = 'weight' | 'bodyFat' | 'waist' | 'muscleMass'
+
+/** Körperdaten: Gewicht, Körperfett, Bauchumfang, Muskelmasse – Kachel antippen zeigt den Verlauf */
 export function BodyView() {
   const settings = useSettings()
   const unit = settings?.unit ?? 'kg'
   const entries = useLiveQuery(() => bodyEntries(), [])
   const [editing, setEditing] = useState<{ date: number } | null>(null)
+  const [metric, setMetric] = useState<Metric>('weight')
 
   if (!entries) return null
-  const w = (kg: number) => `${formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)} ${unit}`
-  const latestWeight = entries.find((e) => e.weight != null)
-  const latestFat = entries.find((e) => e.bodyFat != null)
-  const latestWaist = entries.find((e) => e.waist != null)
-  const change30 = weightChange(entries, 30)
-  const weights = entries.filter((e) => e.weight != null).slice(0, 60).reverse()
+  const mass = (kg: number) => `${formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)} ${unit}`
+  const METRICS: { key: Metric; label: string; icon: ReactNode; fmt: (v: number) => string; toDisplay: (v: number) => number }[] = [
+    { key: 'weight', label: 'Gewicht', icon: <Scale />, fmt: mass, toDisplay: (v) => kgToDisplay(v, unit) },
+    { key: 'bodyFat', label: 'Körperfett', icon: <Percent />, fmt: (v) => `${formatNumber(v)} %`, toDisplay: (v) => v },
+    { key: 'waist', label: 'Bauchumfang', icon: <Ruler />, fmt: (v) => `${formatNumber(v)} cm`, toDisplay: (v) => v },
+    { key: 'muscleMass', label: 'Muskelmasse', icon: <Dumbbell />, fmt: mass, toDisplay: (v) => kgToDisplay(v, unit) },
+  ]
+  const m = METRICS.find((x) => x.key === metric)!
+  const latest = (k: Metric) => entries.find((e) => e[k] != null)
+  const series = entries.filter((e) => e[metric] != null).slice(0, 60).reverse()
+  const latestWeight = latest('weight')
   const openNew = () => setEditing({ date: dayStart() })
+
+  // Veränderung ggü. dem Eintrag, der mindestens 30 Tage älter ist
+  const lastEntry = series[series.length - 1]
+  const limit = lastEntry ? new Date(lastEntry.date) : null
+  limit?.setDate(limit.getDate() - 30)
+  const ref = limit ? [...series].reverse().find((e) => e.date <= limit.getTime()) : undefined
+  const diff = lastEntry && ref ? (lastEntry[metric]! - ref[metric]!) : null
 
   return (
     <div className="space-y-3 tabular-nums">
@@ -38,41 +53,56 @@ export function BodyView() {
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-2">
-            <Tile value={latestWeight ? w(latestWeight.weight!) : '–'} label="Gewicht" />
-            <Tile
-              value={change30 == null ? '–' : `${change30 > 0 ? '+' : change30 < 0 ? '−' : '±'}${w(Math.abs(change30))}`}
-              label="Veränderung · 30 T."
-            />
-            {settings?.heightCm && latestWeight ? (
-              <Tile value={formatNumber(bmi(latestWeight.weight!, settings.heightCm))} label="BMI" />
-            ) : (
-              <Link to="/settings" className="rounded-[14px] bg-surface p-3 active:bg-surface-2">
-                <div className="text-[22px] leading-tight font-extrabold text-muted">BMI</div>
-                <div className="mt-0.5 text-[11px] text-accent">Größe eintragen ›</div>
-              </Link>
-            )}
+          <div className="grid grid-cols-2 gap-2">
+            {METRICS.map((x) => {
+              const e = latest(x.key)
+              return (
+                <button
+                  key={x.key}
+                  onClick={() => setMetric(x.key)}
+                  aria-pressed={metric === x.key}
+                  className={`rounded-[14px] bg-surface p-3 text-left active:bg-surface-2 ${metric === x.key ? 'shadow-[inset_0_0_0_1.5px_var(--color-accent)]' : ''}`}
+                >
+                  <div className="flex items-center gap-2 text-[20px] leading-tight font-extrabold">
+                    <span className="flex shrink-0 text-accent [&>svg]:size-[18px]">{x.icon}</span>
+                    <span className="truncate">{e ? x.fmt(e[x.key]!) : '–'}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">{x.label}</div>
+                </button>
+              )
+            })}
           </div>
 
-          {(latestFat || latestWaist) && (
-            <div className="grid grid-cols-2 gap-2">
-              <Tile value={latestFat ? `${formatNumber(latestFat.bodyFat!)} %` : '–'} label="Körperfett" />
-              <Tile value={latestWaist ? `${formatNumber(latestWaist.waist!)} cm` : '–'} label="Bauchumfang" />
+          <section className="space-y-1 rounded-[20px] bg-surface px-3.5 pt-3 pb-2.5">
+            <div className="flex items-baseline justify-between text-xs text-muted">
+              <span className="font-semibold">{m.label}</span>
+              {diff != null ? (
+                <span className={`font-bold ${diff === 0 ? '' : (metric === 'muscleMass' ? diff > 0 : diff < 0) ? 'text-success' : 'text-warn'}`}>
+                  {diff > 0 ? '+' : diff < 0 ? '−' : '±'}
+                  {formatNumber(Math.round(Math.abs(m.toDisplay(Math.abs(diff))) * 10) / 10)}
+                  {metric === 'bodyFat' ? ' %' : metric === 'waist' ? ' cm' : ` ${unit}`} · 30 T.
+                </span>
+              ) : (
+                <span>{series.length} {series.length === 1 ? 'Eintrag' : 'Einträge'}</span>
+              )}
             </div>
-          )}
-
-          {weights.length > 1 && (
-            <section className="space-y-1 rounded-[20px] bg-surface px-3.5 pt-3 pb-2.5">
-              <div className="flex justify-between text-xs text-muted">
-                <span>Gewichtsverlauf</span>
-                <span>{weights.length} Einträge</span>
-              </div>
-              <WeightChart points={weights.map((e) => ({ at: e.date, kg: e.weight! }))} unit={unit} />
-            </section>
-          )}
+            {series.length > 1 ? (
+              <MetricChart points={series.map((e) => ({ at: e.date, v: e[metric]! }))} label={m.label} fmt={m.fmt} />
+            ) : (
+              <p className="py-6 text-center text-sm text-muted">Für den Verlauf braucht es mindestens zwei Einträge.</p>
+            )}
+            {metric === 'weight' && latestWeight && settings?.heightCm && (
+              <p className="text-[11px] text-muted">BMI {formatNumber(bmi(latestWeight.weight!, settings.heightCm))}</p>
+            )}
+            {metric === 'weight' && latestWeight && !settings?.heightCm && (
+              <Link to="/settings" className="text-[11px] text-accent">
+                Größe für den BMI eintragen ›
+              </Link>
+            )}
+          </section>
 
           <button onClick={openNew} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent font-semibold text-bg">
-            <Plus className="size-5" /> Heute eintragen
+            <Plus className="size-5" /> Messung eintragen
           </button>
 
           <ul className="space-y-1.5">
@@ -82,9 +112,9 @@ export function BodyView() {
                   <span className="w-[86px] shrink-0 text-[13px] font-semibold">
                     {new Date(e.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' })}
                   </span>
-                  <span className="flex-1 text-right text-sm font-extrabold">{e.weight != null ? w(e.weight) : '–'}</span>
-                  <span className="w-[104px] shrink-0 text-right text-[11px] text-muted">
-                    {[e.bodyFat != null && `${formatNumber(e.bodyFat)} %`, e.waist != null && `${formatNumber(e.waist)} cm`].filter(Boolean).join(' · ')}
+                  <span className="w-[68px] shrink-0 text-right text-sm font-extrabold">{e.weight != null ? mass(e.weight) : '–'}</span>
+                  <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted">
+                    {[e.bodyFat != null && `${formatNumber(e.bodyFat)} %`, e.waist != null && `${formatNumber(e.waist)} cm`, e.muscleMass != null && `${mass(e.muscleMass)} Muskel`].filter(Boolean).join(' · ')}
                   </span>
                 </button>
               </li>
@@ -116,6 +146,7 @@ function EntrySheet({
   const [weight, setWeight] = useState('')
   const [fat, setFat] = useState('')
   const [waist, setWaist] = useState('')
+  const [muscle, setMuscle] = useState('')
   const fmt = (n: number | undefined) => (n == null ? '' : formatNumber(n))
   const parse = (iso: string) => {
     const [y, m, d] = iso.split('-').map(Number)
@@ -131,6 +162,7 @@ function EntrySheet({
     setWeight(fmt(e?.weight != null ? Math.round(kgToDisplay(e.weight, unit) * 10) / 10 : undefined))
     setFat(fmt(e?.bodyFat))
     setWaist(fmt(e?.waist))
+    setMuscle(fmt(e?.muscleMass != null ? Math.round(kgToDisplay(e.muscleMass, unit) * 10) / 10 : undefined))
   }
 
   useEffect(() => {
@@ -146,7 +178,8 @@ function EntrySheet({
   const save = async () => {
     if (day == null) return
     const kg = num(weight)
-    await saveBodyEntry(day, { weight: kg != null ? displayToKg(kg, unit) : undefined, bodyFat: num(fat), waist: num(waist) })
+    const mm = num(muscle)
+    await saveBodyEntry(day, { weight: kg != null ? displayToKg(kg, unit) : undefined, bodyFat: num(fat), waist: num(waist), muscleMass: mm != null ? displayToKg(mm, unit) : undefined })
     toast('Gespeichert')
     onClose()
   }
@@ -188,7 +221,13 @@ function EntrySheet({
           </span>
           <input inputMode="decimal" value={waist} placeholder="–" onChange={(e) => setWaist(e.target.value.replace(/[^0-9.,]/g, ''))} className={field} />
         </label>
-        <button type="submit" disabled={day == null || (!num(weight) && !num(fat) && !num(waist))} className="mt-2 h-14 w-full rounded-2xl bg-accent font-semibold text-bg disabled:opacity-40">
+        <label className="flex items-center justify-between">
+          <span className="text-sm font-medium">
+            Muskelmasse ({unit}) <span className="text-muted">· optional</span>
+          </span>
+          <input inputMode="decimal" value={muscle} placeholder="–" onChange={(e) => setMuscle(e.target.value.replace(/[^0-9.,]/g, ''))} className={field} />
+        </label>
+        <button type="submit" disabled={day == null || (!num(weight) && !num(fat) && !num(waist) && !num(muscle))} className="mt-2 h-14 w-full rounded-2xl bg-accent font-semibold text-bg disabled:opacity-40">
           Speichern
         </button>
         {entry && (
@@ -215,39 +254,29 @@ function isoDay(at: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function Tile({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="rounded-[14px] bg-surface p-3">
-      <div className="truncate text-[20px] leading-tight font-extrabold">{value}</div>
-      <div className="mt-0.5 text-[11px] text-muted">{label}</div>
-    </div>
-  )
-}
-
-function WeightChart({ points, unit }: { points: { at: number; kg: number }[]; unit: 'kg' | 'lbs' }) {
+function MetricChart({ points, label, fmt }: { points: { at: number; v: number }[]; label: string; fmt: (v: number) => string }) {
   const W = 330
   const H = 100
-  const vals = points.map((p) => p.kg)
+  const vals = points.map((p) => p.v)
   const min = Math.min(...vals)
   const max = Math.max(...vals)
   const span = max - min || 1
   const t0 = points[0]!.at
   const tSpan = points[points.length - 1]!.at - t0 || 1
-  const xy = points.map((p) => [((p.at - t0) / tSpan) * (W - 8) + 4, H - 18 - ((p.kg - min) / span) * (H - 30)] as const)
+  const xy = points.map((p) => [((p.at - t0) / tSpan) * (W - 8) + 4, H - 18 - ((p.v - min) / span) * (H - 30)] as const)
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
   const last = xy[xy.length - 1]!
-  const label = (kg: number) => formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)
   const date = (at: number) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-[100px] w-full" role="img" aria-label={`Gewicht von ${label(points[0]!.kg)} auf ${label(points[points.length - 1]!.kg)} ${unit}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-[100px] w-full" role="img" aria-label={`${label} von ${fmt(points[0]!.v)} auf ${fmt(points[points.length - 1]!.v)}`}>
       <path d={`M0 12H${W}M0 47H${W}M0 82H${W}`} stroke="#1d2128" strokeWidth="1" />
-      <text x="2" y="10" fontSize="9" fill="#8b93a1">{label(max)}</text>
-      <text x="2" y="80" fontSize="9" fill="#8b93a1">{label(min)}</text>
-      <path d={line} fill="none" stroke="#60a5fa" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <text x="2" y="10" fontSize="9" fill="#8b93a1">{fmt(max)}</text>
+      <text x="2" y="80" fontSize="9" fill="#8b93a1">{fmt(min)}</text>
+      <path d={line} fill="none" stroke="#4ade80" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {xy.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="2" fill="#60a5fa" />
+        <circle key={i} cx={x} cy={y} r="2" fill="#4ade80" />
       ))}
-      <circle cx={last[0]} cy={last[1]} r="4" fill="#60a5fa" />
+      <circle cx={last[0]} cy={last[1]} r="4" fill="#4ade80" />
       <text x="4" y={H - 2} fontSize="9" fill="#8b93a1">{date(points[0]!.at)}</text>
       <text x={W - 4} y={H - 2} fontSize="9" fill="#8b93a1" textAnchor="end">{date(points[points.length - 1]!.at)}</text>
     </svg>

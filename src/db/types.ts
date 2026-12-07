@@ -206,6 +206,8 @@ export interface BodyEntry {
   bodyFat?: number
   /** Bauchumfang in cm */
   waist?: number
+  /** Muskelmasse in kg */
+  muscleMass?: number
   createdAt: number
 }
 

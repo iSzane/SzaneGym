@@ -71,7 +71,7 @@ export function DayEditorPage() {
           <p className="mb-2 flex items-center justify-between px-1 text-xs text-muted">
             <span>{lastDone === null ? 'Noch nie gemacht' : `Zuletzt gemacht: ${relativeDayLong(lastDone)}`}</span>
             {lastDone !== null && (
-              <Link to={`/progress?day=${day.id}`} className="font-semibold text-accent">
+              <Link to={`/progress?plan=${day.planId}`} className="font-semibold text-accent">
                 Verlauf ›
               </Link>
             )}

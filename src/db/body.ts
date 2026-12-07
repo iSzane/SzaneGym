@@ -15,7 +15,7 @@ export async function bodyEntries(db: SzaneGymDB = defaultDb): Promise<BodyEntry
   return (await db.bodyEntries.orderBy('date').toArray()).reverse()
 }
 
-export type BodyValues = Pick<BodyEntry, 'weight' | 'bodyFat' | 'waist'>
+export type BodyValues = Pick<BodyEntry, 'weight' | 'bodyFat' | 'waist' | 'muscleMass'>
 
 /**
  * Speichert die Werte für einen Tag. Gibt es dort schon einen Eintrag, wird er überschrieben
@@ -27,9 +27,10 @@ export async function saveBodyEntry(date: number, values: BodyValues, db: SzaneG
     weight: values.weight && values.weight > 0 ? values.weight : undefined,
     bodyFat: values.bodyFat && values.bodyFat > 0 ? values.bodyFat : undefined,
     waist: values.waist && values.waist > 0 ? values.waist : undefined,
+    muscleMass: values.muscleMass && values.muscleMass > 0 ? values.muscleMass : undefined,
   }
   const existing = await db.bodyEntries.where('date').equals(day).first()
-  if (clean.weight == null && clean.bodyFat == null && clean.waist == null) {
+  if (clean.weight == null && clean.bodyFat == null && clean.waist == null && clean.muscleMass == null) {
     if (existing) await db.bodyEntries.delete(existing.id)
     return
   }

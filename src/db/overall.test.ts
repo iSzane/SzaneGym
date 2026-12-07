@@ -68,6 +68,18 @@ describe('Körperdaten', () => {
     expect(weightChange(list, 30)).toBeNull()
   })
 
+  it('Muskelmasse wird gespeichert; ein Eintrag nur mit Muskelmasse bleibt bestehen', async () => {
+    db = new SzaneGymDB(`test-${newId()}`)
+    await saveBodyEntry(at(2026, 12, 2), { muscleMass: 38.4 }, db)
+    await saveBodyEntry(at(2026, 12, 3), { weight: 80, muscleMass: 38.6 }, db)
+    const list = await bodyEntries(db)
+    expect(list).toHaveLength(2)
+    expect(list[0]).toMatchObject({ weight: 80, muscleMass: 38.6 })
+    expect(list[1]).toMatchObject({ muscleMass: 38.4 })
+    await saveBodyEntry(at(2026, 12, 2), {}, db)
+    expect(await bodyEntries(db)).toHaveLength(1)
+  })
+
   it('Gewichtsvergleich zählt Kalendertage (auch über die Zeitumstellung)', () => {
     // 29.03.2026: Sommerzeit beginnt – die Woche davor hat nur 167 Stunden
     const list = [
