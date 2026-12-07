@@ -93,7 +93,7 @@ export function ProgressPage() {
         )}
 
         {tab === 'overview' && !noWorkouts && summaries && <OverviewView summaries={visible} back={back} />}
-        {tab === 'exercise' && !noWorkouts && <ExerciseView unit={unit} plans={used} planId={activePlan?.plan.id ?? null} onPlanChange={(id) => updateParams({ plan: id })} />}
+        {tab === 'exercise' && !noWorkouts && <ExerciseView unit={unit} summaries={summaries ?? []} dayKey={params.get('day')} onDayChange={(k) => updateParams({ day: k })} />}
         {tab === 'kpis' && !noWorkouts && summaries && <KpiView summaries={visible} unit={unit} />}
         {tab === 'body' && <BodyView />}
       </div>

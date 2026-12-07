@@ -24,7 +24,7 @@ export function OverviewView({ summaries, back }: { summaries: WorkoutSummary[];
     const day = s.workout.planDayId ? days?.get(s.workout.planDayId) : undefined
     info.set(k, { label: dayLabel({ name: s.workout.name, shortLabel: day?.shortLabel }), color: day?.labelColor ?? '' })
   }
-  // Tage ohne eigene Farbe bekommen eine noch freie aus der Palette, damit die Balken unterscheidbar bleiben
+  // Farbe des Trainingstags übernehmen; Tage ohne eigene Farbe bekommen eine noch freie aus der Palette
   const taken = new Set([...info.values()].map((i) => i.color).filter(Boolean))
   const free = LABEL_COLORS.map(([, hex]) => hex).filter((hex) => !taken.has(hex))
   let next = 0

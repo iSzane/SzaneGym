@@ -2,7 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Dumbbell, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { db } from '@/db/db'
-import type { Plan } from '@/db/types'
+import { getSettings } from '@/db/settings'
+import type { WorkoutSummary } from '@/db/stats'
 import { exerciseOverviews, exerciseSeries, type SeriesPoint } from '@/db/stats'
 import { formatScore, formatSet, METRIC_LABELS } from '@/lib/format'
 import type { ScoreMetric } from '@/domain/load'
@@ -19,32 +20,41 @@ const RANGES: [days: number | null, label: string][] = [
 /** Verlauf einer einzelnen Übung: Auswahl, Zeitraum, Kurve, Bestwerte und letzte Trainings */
 export function ExerciseView({
   unit,
-  plans,
-  planId,
-  onPlanChange,
+  summaries,
+  dayKey,
+  onDayChange,
 }: {
   unit: 'kg' | 'lbs'
-  plans: { plan: Plan; dayIds: Set<string> }[]
-  planId: string | null
-  onPlanChange: (id: string | null) => void
+  summaries: WorkoutSummary[]
+  dayKey: string | null
+  onDayChange: (key: string | null) => void
 }) {
   // Zuletzt trainierte Übung zuerst
   const overviews = useLiveQuery(async () => (await exerciseOverviews()).sort((a, b) => b.lastAt - a.lastAt), [])
   const [selected, setSelected] = useState<string | null>(null)
-  const [days, setDays] = useState<number | null>(180)
-  // Übungen, die in Trainings des gewählten Plans vorkamen (null = alle Pläne)
-  const planDays = plans.find((p) => p.plan.id === planId)?.dayIds
-  const inPlan = useLiveQuery(async () => {
-    if (!planDays) return null
-    const ws = (await db.workouts.toArray()).filter((w) => w.planDayId && planDays.has(w.planDayId))
-    const ids = new Set(ws.map((w) => w.id))
+  const [range, setRange] = useState<number | null>(180)
+  // Trainingstage des aktiven Plans (A Tag, B Tag, UK …), nur mit vorhandenen Trainings
+  const keyOf = (s: WorkoutSummary) => s.workout.planDayId ?? `name:${s.workout.name}`
+  const planDays = useLiveQuery(async () => {
+    const { activePlanId } = await getSettings()
+    return activePlanId ? (await db.planDays.where('planId').equals(activePlanId).toArray()).sort((x, y) => x.orderIndex - y.orderIndex) : []
+  }, [])
+  const trained = new Set(summaries.map((s) => s.workout.planDayId).filter(Boolean))
+  const dayList = (planDays ?? []).filter((d) => trained.has(d.id)).map((d) => ({ key: d.id, name: d.name }))
+  const days = new Map(dayList.map((d) => [d.key, d]))
+  const dayLabel = (d: { name: string }) => d.name
+  const activeDay = dayKey && days.has(dayKey) ? dayKey : null
+  // Übungen, die an diesem Trainingstag vorkamen (null = alle)
+  const inDay = useLiveQuery(async () => {
+    if (!activeDay) return null
+    const ids = new Set(summaries.filter((s) => keyOf(s) === activeDay).map((s) => s.workout.id))
     return new Set((await db.workoutExercises.toArray()).filter((we) => ids.has(we.workoutId)).map((we) => we.exerciseId))
-  }, [planId, plans.length])
-  const options = (overviews ?? []).filter((o) => !planDays || inPlan?.has(o.exerciseId))
+  }, [activeDay, summaries.length])
+  const options = (overviews ?? []).filter((o) => !activeDay || inDay?.has(o.exerciseId))
   const exerciseId = options.find((o) => o.exerciseId === selected)?.exerciseId ?? options[0]?.exerciseId ?? null
   const current = options.find((o) => o.exerciseId === exerciseId)
   const all = useLiveQuery(async () => (exerciseId ? (await exerciseSeries(exerciseId)).points : []), [exerciseId])
-  const points = (all ?? []).filter((p) => days == null || p.at >= Date.now() - days * 86_400_000)
+  const points = (all ?? []).filter((p) => range == null || p.at >= Date.now() - range * 86_400_000)
 
   if (!overviews) return null
   if (overviews.length === 0) return <p className="rounded-[20px] bg-surface p-6 text-center text-sm text-muted">Noch keine Übung trainiert.</p>
@@ -55,21 +65,19 @@ export function ExerciseView({
 
   return (
     <div className="space-y-3 tabular-nums">
-      {plans.length > 1 && (
-        <select
-          value={planId ?? ''}
-          onChange={(e) => onPlanChange(e.target.value || null)}
-          aria-label="Plan wählen"
-          className="h-11 w-full rounded-xl bg-surface px-3 text-[15px] font-semibold outline-none"
-        >
-          <option value="">Alle Pläne</option>
-          {plans.map((p) => (
-            <option key={p.plan.id} value={p.plan.id}>
-              {p.plan.name}
-            </option>
-          ))}
-        </select>
-      )}
+      <select
+        value={activeDay ?? ''}
+        onChange={(e) => onDayChange(e.target.value || null)}
+        aria-label="Trainingstag wählen"
+        className="h-11 w-full rounded-xl bg-surface px-3 text-[15px] font-semibold outline-none"
+      >
+        <option value="">Alle Trainingstage</option>
+        {dayList.map((d) => (
+          <option key={d.key} value={d.key}>
+            {dayLabel(d)}
+          </option>
+        ))}
+      </select>
 
       <select
         value={exerciseId ?? ''}
@@ -88,9 +96,9 @@ export function ExerciseView({
         {RANGES.map(([d, label]) => (
           <button
             key={label}
-            aria-pressed={days === d}
-            onClick={() => setDays(d)}
-            className={`h-8 rounded-full px-3 text-[12px] font-bold whitespace-nowrap ${days === d ? 'bg-text text-bg' : 'bg-surface text-muted'}`}
+            aria-pressed={range === d}
+            onClick={() => setRange(d)}
+            className={`h-8 rounded-full px-3 text-[12px] font-bold whitespace-nowrap ${range === d ? 'bg-text text-bg' : 'bg-surface text-muted'}`}
           >
             {label}
           </button>
