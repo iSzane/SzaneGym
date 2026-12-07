@@ -35,6 +35,7 @@ export const TEMPLATES: PlanTemplate[] = [
           ['seated_cable_row', 2, 8, 12],
           ['reverse_fly_machine', 2, 8, 12],
           ['cable_lateral_raise', 2, 8, 12],
+          ['machine_lateral_raise', 2, 8, 12],
           ['preacher_curl_machine', 3, 6, 12],
           ['triceps_pushdown', 2, 8, 12],
           ['hyperextension', 2, 8, 12],

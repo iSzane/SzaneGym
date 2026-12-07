@@ -115,7 +115,7 @@ describe('Standardplan beim ersten Start', () => {
     expect((await getSettings(db)).activePlanId).toBe(plans[0]!.id)
     const days = await getDays(plans[0]!.id, db)
     expect(days.map((d) => d.name)).toEqual(['A Tag', 'B Tag', 'UK'])
-    expect(await Promise.all(days.map(async (d) => (await getDayExercises(d.id, db)).length))).toEqual([10, 9, 8])
+    expect(await Promise.all(days.map(async (d) => (await getDayExercises(d.id, db)).length))).toEqual([11, 9, 8])
     // Gelöscht bleibt gelöscht
     await db.plans.clear()
     await ensureDefaultPlan(db)

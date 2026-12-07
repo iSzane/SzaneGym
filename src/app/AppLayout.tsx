@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { ClipboardList, Dumbbell, TrendingUp } from 'lucide-react'
+import { ClipboardList, Dumbbell, History, TrendingUp } from 'lucide-react'
 import { useEffect, useRef, type ComponentType } from 'react'
 import { UpdatePrompt } from './UpdatePrompt'
 import { ToastHost } from '@/components/ui/Toast'
@@ -8,6 +8,7 @@ import { useAndroidBackButton } from '@/platform/backButton'
 
 const TABS: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { to: '/', label: 'Training', icon: Dumbbell },
+  { to: '/history', label: 'Historie', icon: History },
   { to: '/plans', label: 'Pläne', icon: ClipboardList },
   { to: '/progress', label: 'Fortschritt', icon: TrendingUp },
 ]

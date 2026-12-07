@@ -6,7 +6,7 @@ import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
  * Bei Änderungen SEED_VERSION erhöhen – dann werden die eingebauten Übungen beim nächsten Start aktualisiert.
  * Schlüssel (`key`) NIE ändern: Sie werden in geteilten Plänen zur Zuordnung benutzt.
  */
-export const SEED_VERSION = 4
+export const SEED_VERSION = 5
 
 type Def = [
   key: string,
@@ -57,12 +57,14 @@ const DEFS: Def[] = [
   ['machine_lateral_raise', 'Seitheben (Maschine)', 'side_delts', [], 'machine', 'isolation', false, 'Ellbogen führen, Schultern unten.'],
   ['shoulder_press_machine', 'Schulterdrücken (Maschine)', 'front_delts', ['triceps', 'side_delts'], 'machine', 'compound', true, 'Tief starten, ohne Hohlkreuz drücken.'],
   ['shoulder_press_dumbbell', 'Schulterdrücken (Kurzhantel)', 'front_delts', ['triceps', 'side_delts'], 'dumbbell', 'compound', false, 'Sitzend mit Lehne, Kurzhanteln bis Ohrhöhe.'],
+  ['rear_delt_raise_dumbbell', 'Vorgebeugtes Seitheben (Kurzhantel)', 'rear_delts', ['upper_back'], 'dumbbell', 'isolation', false, 'Oberkörper vorgebeugt, Arme seitlich anheben – hintere Schulter.'],
   ['face_pull', 'Face Pulls', 'rear_delts', ['upper_back'], 'cable', 'isolation', false, 'Seil zur Stirn, Ellbogen hoch und nach außen.'],
 
   // Bizeps
   ['bayesian_curl', 'Bayesian Curls (Kabel)', 'biceps', ['forearms'], 'cable', 'isolation', true, 'Kabel hinter dem Körper – Bizeps in gedehnter Position.'],
   ['incline_dumbbell_curl', 'Schrägbank-Curls (Kurzhantel)', 'biceps', ['forearms'], 'dumbbell', 'isolation', true, 'Arme hängen hinter dem Körper, volle Streckung unten.'],
   ['preacher_curl', 'Preacher Curls (SZ-Stange)', 'biceps', ['forearms'], 'ez_bar', 'isolation', false, 'Unten fast gestreckt, kontrolliert absenken.'],
+  ['hammer_curl_machine', 'Hammercurls (Maschine)', 'biceps', ['forearms'], 'machine', 'isolation', false, 'Neutralgriff, Ellbogen vorne halten, kontrolliert absenken.'],
   ['preacher_curl_machine', 'Preacher Curls (Maschine)', 'biceps', ['forearms'], 'machine', 'isolation', true, 'Oberarme voll aufs Polster, unten fast strecken – Bizeps in gedehnter Position.'],
   ['hammer_curl', 'Hammer Curls', 'biceps', ['forearms'], 'dumbbell', 'isolation', false, 'Neutralgriff, Ellbogen bleiben am Körper.'],
   ['barbell_curl', 'Langhantelcurls', 'biceps', ['forearms'], 'barbell', 'isolation', false, 'Ohne Schwung, Ellbogen fixiert.'],

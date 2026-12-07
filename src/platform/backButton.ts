@@ -26,13 +26,13 @@ export function useBackClose(active: boolean, close: () => void): void {
 }
 
 /** Hauptseiten der Tab-Leiste */
-const ROOT_TABS = ['/', '/plans', '/progress']
+const ROOT_TABS = ['/', '/history', '/plans', '/progress']
 
 /** Wohin „Zurück“ führt, wenn es in der App keinen vorherigen Eintrag gibt (z. B. nach einem Deep Link). */
 export function fallbackParent(pathname: string): string | null {
   if (pathname === '/') return null
   if (ROOT_TABS.includes(pathname)) return '/'
-  if (pathname.startsWith('/history/')) return '/progress'
+  if (pathname.startsWith('/history/')) return '/history'
   if (pathname.startsWith('/workout/')) return '/workout'
   if (/^\/exercises\/[^/]+\/edit$/.test(pathname)) return '/exercises'
   // /plans/:id/days/:day → Plan (es gibt keine Seite /plans/:id/days)

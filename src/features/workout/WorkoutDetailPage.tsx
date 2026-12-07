@@ -51,7 +51,7 @@ export function WorkoutDetailPage() {
     // Letzter Satz gelöscht → Training existiert nicht mehr
     return (
       <>
-        <PageHeader title="Training" backTo="/progress" />
+        <PageHeader title="Training" backTo="/history" />
         <p className="p-6 text-center text-muted">Dieses Training existiert nicht mehr.</p>
       </>
     )
@@ -64,7 +64,7 @@ export function WorkoutDetailPage() {
     <>
       <PageHeader
         title={state?.justFinished ? 'Geschafft! 💪' : summary.workout.name}
-        backTo={state?.justFinished ? '/' : (state?.back ?? '/progress')}
+        backTo={state?.justFinished ? '/' : (state?.back ?? '/history')}
         action={
           <button onClick={() => setDeleteOpen(true)} className="flex size-11 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Training löschen">
             <Trash2 className="size-5" />
@@ -150,7 +150,7 @@ export function WorkoutDetailPage() {
         )}
       </div>
 
-      <EditSetSheet key={editing?.set.id} editing={editing} unit={unit} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/progress', { replace: true })} />
+      <EditSetSheet key={editing?.set.id} editing={editing} unit={unit} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/history', { replace: true })} />
 
       <ConfirmSheet
         open={deleteOpen}
@@ -162,7 +162,7 @@ export function WorkoutDetailPage() {
         onConfirm={async () => {
           await discardWorkout(workoutId)
           toast('Training gelöscht')
-          navigate('/progress', { replace: true })
+          navigate('/history', { replace: true })
         }}
       />
     </>
