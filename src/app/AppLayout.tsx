@@ -31,7 +31,7 @@ export function AppLayout() {
   return (
     <div className="flex h-full flex-col">
       <main ref={mainRef} className="pt-safe flex-1 overflow-y-auto">
-        <div className="mx-auto h-full max-w-lg">
+        <div className="mx-auto flex min-h-full max-w-lg flex-col">
           <Outlet />
         </div>
       </main>

@@ -158,7 +158,7 @@ export function WorkoutPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-col tabular-nums">
+    <div className="flex flex-1 flex-col tabular-nums">
       <header className="sticky top-0 z-10 bg-bg/95 px-4 pt-3 pb-2 backdrop-blur">
         <div className="flex items-center gap-2.5">
           <button
