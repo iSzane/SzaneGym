@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { isImportNote } from '@/lib/importNote'
 import { ArrowDown, ArrowUp, Clock, Share2, Dumbbell, Equal, Layers, Minus, NotebookPen, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
@@ -325,7 +326,7 @@ function NextRow({ n, unit }: { n: NextSuggestion; unit: 'kg' | 'lbs' }) {
 /** Bewertung (Sterne + Begründung) und Notiz zum Training – direkt bearbeitbar */
 function FeedbackCard({ workout }: { workout: Workout }) {
   // Eine Textbox für Begründung und Notiz (ältere getrennte Begründungen werden übernommen)
-  const initialNotes = [workout.notes === 'Import aus Datei' ? '' : workout.notes, workout.ratingNote].filter(Boolean).join(' – ')
+  const initialNotes = [isImportNote(workout.notes) ? '' : workout.notes, workout.ratingNote].filter(Boolean).join(' – ')
   const [notes, setNotes] = useState(initialNotes)
   const rating = workout.rating
   return (

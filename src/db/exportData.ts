@@ -1,4 +1,5 @@
 import type { SzaneGymDB } from './db'
+import { isImportNote } from '@/lib/importNote'
 import { db as defaultDb } from './db'
 import { loadKind } from '@/domain/load'
 import type { ExportWorkout } from '@/domain/exportData'
@@ -31,7 +32,7 @@ export async function loadExportWorkouts(opts: { since?: number; workoutId?: str
       name: w.name,
       rating: w.rating,
       ratingNote: w.ratingNote,
-      notes: w.notes === 'Import aus Datei' ? undefined : w.notes || undefined,
+      notes: isImportNote(w.notes) ? undefined : w.notes || undefined,
       exercises: items,
     })
   }

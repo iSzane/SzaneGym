@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { isImportNote } from '@/lib/importNote'
 import { CalendarDays, ChevronDown, ClipboardList, Clock, History, Layers, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -88,8 +89,8 @@ export function HistoryPage() {
                             </span>
                           )}
                         </span>
-                        {(s.workout.ratingNote || (s.workout.notes && s.workout.notes !== 'Import aus Datei')) && (
-                          <span className="truncate pl-[30px] text-xs text-muted">{[s.workout.notes === 'Import aus Datei' ? '' : s.workout.notes, s.workout.ratingNote].filter(Boolean).join(' – ')}</span>
+                        {(s.workout.ratingNote || (s.workout.notes && !isImportNote(s.workout.notes))) && (
+                          <span className="truncate pl-[30px] text-xs text-muted">{[isImportNote(s.workout.notes) ? '' : s.workout.notes, s.workout.ratingNote].filter(Boolean).join(' – ')}</span>
                         )}
                       </Link>
                     </li>
