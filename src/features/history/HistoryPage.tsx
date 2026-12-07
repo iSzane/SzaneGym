@@ -63,7 +63,7 @@ export function HistoryPage() {
                   className="flex min-h-14 w-full items-center gap-2 bg-surface-2 px-4 text-left"
                 >
                   <span className="flex-1 text-[15px] font-semibold tracking-wide">{m.label}</span>
-                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-suggest px-2 text-xs font-bold text-bg">{m.items.length}</span>
+                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-2 text-xs font-bold text-bg">{m.items.length}</span>
                   <ChevronDown className={`size-5 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
                 </button>
               </h2>
@@ -73,8 +73,8 @@ export function HistoryPage() {
                     <li key={s.workout.id} className="flex items-center gap-2 py-3 pr-2 pl-4">
                       <Link to={`/history/${s.workout.id}`} state={{ back: '/history' }} className="flex min-w-0 flex-1 flex-col gap-2 active:opacity-70">
                         <span className="flex items-center gap-2.5">
-                          <ClipboardList className="size-5 shrink-0 text-suggest" />
-                          <span className="truncate text-[17px] font-semibold text-suggest">{s.workout.name}</span>
+                          <ClipboardList className="size-5 shrink-0 text-accent" />
+                          <span className="truncate text-[17px] font-semibold text-accent">{s.workout.name}</span>
                         </span>
                         <span className="flex flex-wrap items-center gap-2 pl-[30px]">
                           <Chip icon={<CalendarDays className="size-3.5" />}>
