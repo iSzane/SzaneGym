@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ButtonLink } from '@/components/ui/Button'
+import { labelStyle } from '@/lib/labelColors'
 import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
@@ -32,7 +33,7 @@ export function TrainingPage() {
   const overview = useLiveQuery(async () => {
     const summaries = await workoutSummaries()
     const weekStart = startOfWeek()
-    const week: ({ label: string; workoutId: string } | null)[] = Array.from({ length: 7 }, () => null)
+    const week: ({ label: string; workoutId: string; color?: string } | null)[] = Array.from({ length: 7 }, () => null)
     const thisWeek = summaries.filter((s) => s.workout.startedAt >= weekStart)
     // Eigenes Kürzel des Trainingstags (falls gesetzt) – sonst aus dem Trainingsnamen abgeleitet
     const dayIds = [...new Set(thisWeek.map((s) => s.workout.planDayId).filter((id): id is string => !!id))]
@@ -42,6 +43,7 @@ export function TrainingPage() {
       week[i] ??= {
         label: dayLabel({ name: s.workout.name, shortLabel: s.workout.planDayId ? days.get(s.workout.planDayId)?.shortLabel : undefined }),
         workoutId: s.workout.id,
+        color: s.workout.planDayId ? days.get(s.workout.planDayId)?.labelColor : undefined,
       }
     }
     return { stats: periodStats(summaries, Date.now() - 30 * DAY_MS), summaries, week, total: summaries.length, running: await getRunningWorkout() }
@@ -100,9 +102,9 @@ export function TrainingPage() {
               <div key={d} className="flex w-10 flex-col items-center gap-1.5">
                 <span className={`text-[11px] font-semibold ${today ? 'text-text' : 'text-muted'}`}>{d}</span>
                 {(() => {
-                  const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold text-accent ${mark ? 'bg-accent/16 active:bg-accent/30' : 'bg-surface-2'} ${today ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
+                  const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold ${mark ? 'active:brightness-125' : 'bg-surface-2 text-accent'} ${today ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
                   return mark ? (
-                    <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} onClick={(e) => e.stopPropagation()} className={cls} aria-label={`Einheit am ${d} öffnen`}>
+                    <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} onClick={(e) => e.stopPropagation()} className={cls} style={labelStyle(mark.color)} aria-label={`Einheit am ${d} öffnen`}>
                       {mark.label}
                     </Link>
                   ) : (

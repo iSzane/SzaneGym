@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { db } from '@/db/db'
 import { dayLabel, type WorkoutSummary } from '@/db/stats'
 import { formatDuration } from '@/features/workout/formatStats'
+import { labelStyle } from '@/lib/labelColors'
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
@@ -15,7 +16,7 @@ export function MonthView({ summaries, back }: { summaries: WorkoutSummary[]; ba
   const first = new Date(now.getFullYear(), now.getMonth() - offset, 1)
   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
   const lead = (first.getDay() + 6) % 7 // leere Felder vor dem 1. (Woche beginnt Montag)
-  const shortLabels = useLiveQuery(async () => new Map((await db.planDays.toArray()).map((d) => [d.id, d.shortLabel])), [])
+  const shortLabels = useLiveQuery(async () => new Map((await db.planDays.toArray()).map((d) => [d.id, d])), [])
 
   // Einheiten dieses Monats je Kalendertag (neueste zuerst, wie summaries)
   const byDay = new Map<number, WorkoutSummary[]>()
@@ -76,18 +77,20 @@ export function MonthView({ summaries, back }: { summaries: WorkoutSummary[]; ba
               </span>
             )
           }
-          const label = dayLabel({ name: s.workout.name, shortLabel: s.workout.planDayId ? shortLabels?.get(s.workout.planDayId) : undefined })
+          const label = dayLabel({ name: s.workout.name, shortLabel: s.workout.planDayId ? shortLabels?.get(s.workout.planDayId)?.shortLabel : undefined })
+          const color = s.workout.planDayId ? shortLabels?.get(s.workout.planDayId)?.labelColor : undefined
           return (
             <Link
               key={day}
               to={`/history/${s.workout.id}`}
               state={{ back }}
               aria-label={`${day}. – ${items!.map((x) => x.workout.name).join(', ')}`}
-              className={`relative flex aspect-square flex-col items-center justify-center rounded-[10px] bg-accent/16 active:bg-accent/30 ${ring}`}
+              className={`relative flex aspect-square flex-col items-center justify-center rounded-[10px] active:brightness-125 ${ring}`}
+              style={labelStyle(color)}
             >
               <span className="text-[9px] leading-none font-semibold text-muted">{day}</span>
-              <span className="mt-0.5 text-[11px] leading-none font-extrabold text-accent">{label}</span>
-              {items!.length > 1 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" aria-hidden />}
+              <span className="mt-0.5 text-[11px] leading-none font-extrabold">{label}</span>
+              {items!.length > 1 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-current" aria-hidden />}
             </Link>
           )
         })}
