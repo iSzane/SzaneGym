@@ -357,9 +357,10 @@ function ExerciseCard({
         </p>
       )}
 
-      <div className="grid grid-cols-[34px_64px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-1.5 px-0.5 text-[10px] font-bold tracking-wider text-muted">
+      <div className="grid grid-cols-[28px_62px_62px_minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-1.5 px-0.5 text-[10px] font-bold tracking-wider text-muted">
         <span>SATZ</span>
-        <span>ZIEL</span>
+        <span className="text-suggest">ZIEL</span>
+        <span>LETZT</span>
         <span className="text-center">{kind === 'time' ? '' : kind === 'bodyweight' ? 'KG ±' : unit.toUpperCase()}</span>
         <span className="text-center">{kind === 'time' ? 'SEK' : 'WDH'}</span>
         <span />
@@ -368,6 +369,9 @@ function ExerciseCard({
       <div className="space-y-1">
         {sets.map((s) => {
           const label = s.setType === 'warmup' ? 'W' : String(++workingNo)
+          // Letztes Training: der gleiche Arbeitssatz (1., 2., …) – so sieht man direkt den Vergleich
+          const prev = s.setType === 'working' ? last[workingNo - 1] : undefined
+          const prevText = prev ? (kind === 'time' ? `${prev.reps} s` : `${w(prev.weight)} × ${prev.reps}`) : '–'
           const target = kind === 'time' ? `${s.targetReps ?? '–'} s` : `${w(s.targetWeight)} × ${s.targetReps ?? '–'}`
           if (s === active) {
             return (
@@ -376,6 +380,7 @@ function ExerciseCard({
                 set={s}
                 label={label}
                 target={target}
+                prevText={s.setType === 'working' ? prevText : undefined}
                 step={displayStep(we.weightStep || 2.5, unit)}
                 unit={unit}
                 kind={kind}
@@ -390,10 +395,11 @@ function ExerciseCard({
             <button
               key={s.id}
               onClick={() => setSelectedId(s.id)}
-              className="grid w-full grid-cols-[34px_64px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-1.5 rounded-xl px-0.5 py-1 text-left"
+              className="grid w-full grid-cols-[28px_62px_62px_minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-1.5 rounded-xl px-0.5 py-1 text-left"
             >
               <span className={`text-[13px] font-bold ${s.setType === 'warmup' ? 'text-muted' : ''}`}>{label}</span>
-              <span className="text-xs text-muted">{target}</span>
+              <span className="text-xs text-suggest">{target}</span>
+              <span className="text-xs">{s.setType === 'working' ? prevText : '–'}</span>
               <span className={`text-center text-base font-bold ${done ? '' : 'text-muted'}`}>{w(done ? s.actualWeight : s.targetWeight)}</span>
               <span className={`text-center text-base font-bold ${!done ? 'text-muted' : s.setType === 'warmup' ? '' : hit ? 'text-success' : 'text-warn'}`}>
                 {done ? s.actualReps : (s.targetReps ?? '–')}
@@ -454,6 +460,7 @@ function ActiveSetRow({
   set,
   label,
   target,
+  prevText,
   step,
   unit,
   kind,
@@ -463,6 +470,7 @@ function ActiveSetRow({
   set: WorkoutSet
   label: string
   target: string
+  prevText?: string
   step: number
   unit: Settings['unit']
   kind: LoadKind
@@ -488,7 +496,8 @@ function ActiveSetRow({
     <div ref={ref} className="space-y-2.5 rounded-2xl bg-surface-2 p-2.5 shadow-[inset_0_0_0_1.5px_var(--color-accent)]">
       <div className="flex items-baseline gap-2 px-1">
         <span className="text-[13px] font-extrabold">{label === 'W' ? 'Aufwärmsatz' : `Satz ${label}`}</span>
-        <span className="text-xs text-muted">Ziel {target}</span>
+        <span className="text-xs text-suggest">Ziel {target}</span>
+        {prevText && prevText !== '–' && <span className="text-xs">Letztes Mal {prevText}</span>}
       </div>
       <div className="flex items-center gap-2">
         {kind !== 'time' && (

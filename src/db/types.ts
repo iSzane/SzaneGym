@@ -86,6 +86,15 @@ export interface PlanExercise {
   notes: string
   /** Aufwärmsätze, die beim Trainingsstart automatisch vor die Arbeitssätze kommen */
   warmupSets?: number
+  /** Einzelne Vorgaben je Arbeitssatz (Länge = sets). Fehlt das Gewicht, gilt der automatische Vorschlag. */
+  setPlans?: SetPlan[]
+}
+
+export interface SetPlan {
+  repMin: number
+  repMax: number
+  /** Fest vorgegebenes Gewicht in kg (bei Körpergewicht Zusatz/Unterstützung) */
+  weight?: number
 }
 
 export interface Workout {

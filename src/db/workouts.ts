@@ -104,7 +104,7 @@ export async function getRunningWorkout(db: SzaneGymDB = defaultDb): Promise<Wor
 /** Plan-Vorgaben einer Übung (aus dem Plan oder Standardwerte) */
 type ExerciseSpec = Pick<
   PlanExercise,
-  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets'
+  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets' | 'setPlans'
 >
 
 /** Baut Übung + Sätze für ein Training inkl. Vorschlag aus der Historie. */
@@ -147,14 +147,24 @@ async function buildWorkoutExercise(
     targetWeight: t.weight,
     targetReps: t.reps,
   }))
-  const working: WorkoutSet[] = suggestion.targetReps.map((reps, j) => ({
-    id: newId(),
-    workoutExerciseId: weId,
-    orderIndex: warmups.length + j,
-    setType: 'working',
-    targetWeight: suggestion.weight,
-    targetReps: reps,
-  }))
+  // Einzelvorgaben je Satz: festes Gewicht und Wdh.-Ziel am oberen Ende des Bereichs; ohne Gewicht gilt der Vorschlag
+  const plans = spec.setPlans
+  const working: WorkoutSet[] = suggestion.targetReps.map((reps, j) => {
+    const sp = plans?.[j]
+    return {
+      id: newId(),
+      workoutExerciseId: weId,
+      orderIndex: warmups.length + j,
+      setType: 'working',
+      targetWeight: sp?.weight ?? suggestion.weight,
+      targetReps: sp ? (sp.weight != null ? sp.repMax : Math.min(sp.repMax, Math.max(sp.repMin, reps))) : reps,
+    }
+  })
+  // Sind alle Gewichte fest vorgegeben, passt ein automatischer Gewichtsvorschlag nicht mehr
+  if (plans && plans.length > 0 && plans.every((p) => p.weight != null)) {
+    we.suggestionType = undefined
+    we.suggestionAccepted = undefined
+  }
   const sets = [...warmups, ...working]
   return { we, sets }
 }

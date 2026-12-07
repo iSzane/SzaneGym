@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { removePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import type { PlanExercise, ProgressionTrigger } from '@/db/types'
+import type { PlanExercise, ProgressionTrigger, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
 import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
 
@@ -37,25 +37,37 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   const time = kind === 'time'
   const isBodyweight = kind === 'bodyweight'
   const weightStepDisplay = displayStep(pe.weightStep || 2.5, unit)
+  const plans = pe.setPlans
+  const perSet = !!plans
+  // Einzelne Sätze speichern; Satzzahl und Wdh.-Bereich der Übung folgen den Einzelvorgaben
+  const saveSets = (next: SetPlan[]) =>
+    set({ setPlans: next, sets: next.length, repMin: Math.min(...next.map((p) => p.repMin)), repMax: Math.max(...next.map((p) => p.repMax)) })
+  const changeSet = (i: number, changes: Partial<SetPlan>) => saveSets(plans!.map((p, j) => (j === i ? { ...p, ...changes } : p)))
+  const addPlanSet = () => saveSets([...plans!, { ...plans![plans!.length - 1]! }].slice(0, 10))
+  const removePlanSet = (i: number) => (plans!.length > 1 ? saveSets(plans!.filter((_, j) => j !== i)) : undefined)
 
   return (
     <Sheet open={open} onClose={onClose} title={exercise?.name ?? 'Übung'}>
       {exercise?.cue && <p className="mb-4 text-sm text-muted">{exercise.cue}</p>}
 
       <div className="grid grid-cols-2 gap-2">
-        <Tile label="Sätze">
-          <MiniStepper value={pe.sets} min={1} max={10} label="Sätze" onChange={(v) => set({ sets: v })} />
-        </Tile>
+        {!perSet && (
+          <Tile label="Sätze">
+            <MiniStepper value={pe.sets} min={1} max={10} label="Sätze" onChange={(v) => set({ sets: v })} />
+          </Tile>
+        )}
         <Tile label="Pause">
           <MiniStepper value={pe.restSeconds} step={15} min={15} max={600} label="Pause" format={formatRest} onChange={(v) => set({ restSeconds: v })} />
         </Tile>
+        {!perSet && (<>
         <Tile label={time ? 'Sek. min' : 'Wdh. min'}>
           <MiniStepper value={pe.repMin} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={time ? 'Sekunden minimal' : 'Wiederholungen minimal'} onChange={(v) => set({ repMin: v, repMax: Math.max(v, pe.repMax) })} />
         </Tile>
         <Tile label={time ? 'Sek. max' : 'Wdh. max · dann ↑'}>
           <MiniStepper value={pe.repMax} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={time ? 'Sekunden maximal' : 'Wiederholungen maximal'} onChange={(v) => set({ repMax: v, repMin: Math.min(v, pe.repMin) })} />
         </Tile>
-        {!time && (
+        </>)}
+        {!time && !perSet && (
           <Tile label={isBodyweight ? `Zusatz / Unterst. (${unit})` : `Startgewicht (${unit})`}>
             {pe.startWeight == null ? (
               <button
@@ -93,6 +105,83 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
           </Tile>
         )}
       </div>
+
+      <Section title="Sätze einzeln einstellen">
+        {!perSet ? (
+          <>
+            <p className="mb-2 text-xs text-muted">Jeder Satz bekommt eigene Wdh.-Ziele{time ? '' : ' und ein eigenes Gewicht'} – z. B. Satz 1: 8–12 mit 30 kg, Satz 2: 8–12 mit 20 kg.</p>
+            <button
+              onClick={() => saveSets(Array.from({ length: pe.sets }, () => ({ repMin: pe.repMin, repMax: pe.repMax, ...(pe.startWeight != null && !time ? { weight: pe.startWeight } : {}) })))}
+              className="h-11 w-full rounded-xl bg-surface-2 text-sm font-semibold"
+            >
+              Pro Satz anpassen
+            </button>
+          </>
+        ) : (
+          <div className="space-y-2">
+            {plans!.map((p, i) => (
+              <div key={i} className="space-y-1.5 rounded-[14px] bg-surface-2 px-2.5 py-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-wider text-muted uppercase">Satz {i + 1}</span>
+                  {plans!.length > 1 && (
+                    <button onClick={() => removePlanSet(i)} className="flex size-8 items-center justify-center rounded-lg text-muted" aria-label={`Satz ${i + 1} entfernen`}>
+                      <Trash2 className="size-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold tracking-wider text-muted uppercase">{time ? 'Sek. min' : 'Wdh. min'}</span>
+                    <MiniStepper value={p.repMin} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={`Satz ${i + 1} Wdh. minimal`} onChange={(v) => changeSet(i, { repMin: v, repMax: Math.max(v, p.repMax) })} />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold tracking-wider text-muted uppercase">{time ? 'Sek. max' : 'Wdh. max'}</span>
+                    <MiniStepper value={p.repMax} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={`Satz ${i + 1} Wdh. maximal`} onChange={(v) => changeSet(i, { repMax: v, repMin: Math.min(v, p.repMin) })} />
+                  </div>
+                </div>
+                {!time && (
+                  <div>
+                    <span className="text-[10px] font-bold tracking-wider text-muted uppercase">{isBodyweight ? `Zusatz / Unterst. (${unit})` : `Gewicht (${unit})`}</span>
+                    {p.weight == null ? (
+                      <button
+                        className="h-8 w-full rounded-lg bg-border text-sm font-semibold"
+                        onClick={() => changeSet(i, { weight: pe.startWeight ?? (isBodyweight ? 0 : displayToKg(unit === 'kg' ? 20 : 45, unit)) })}
+                      >
+                        Automatisch – festlegen
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1">
+                          <MiniStepper
+                            value={kgToDisplay(p.weight, unit)}
+                            step={weightStepDisplay}
+                            min={kgToDisplay(minWeight(kind), unit)}
+                            max={1000}
+                            label={`Satz ${i + 1} Gewicht`}
+                            decimal
+                            onChange={(v) => changeSet(i, { weight: displayToKg(v, unit) })}
+                          />
+                        </div>
+                        <button className="h-8 rounded-lg px-2 text-xs font-semibold text-muted" onClick={() => changeSet(i, { weight: undefined })}>
+                          Auto
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            {plans!.length < 10 && (
+              <button onClick={addPlanSet} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted">
+                <Plus className="size-4" /> Satz hinzufügen
+              </button>
+            )}
+            <button onClick={() => set({ setPlans: undefined })} className="h-10 w-full rounded-xl text-sm font-semibold text-muted">
+              Wieder alle Sätze gleich
+            </button>
+          </div>
+        )}
+      </Section>
 
       {!time && (
         <Section title={isBodyweight ? 'Schritt für Zusatz / Unterstützung' : 'Gewichtsschritt für Steigerungen'}>

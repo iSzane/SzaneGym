@@ -39,6 +39,20 @@ async function doWorkout(db: SzaneGymDB, dayId: string, firstReps: number[]) {
 }
 
 describe('Training', () => {
+  it('übernimmt Einzelvorgaben je Satz (Gewicht und Wdh.)', async () => {
+    const { db, day, pe } = await setup()
+    await updatePlanExercise(
+      pe.id,
+      { sets: 2, repMin: 8, repMax: 12, setPlans: [{ repMin: 8, repMax: 12, weight: 30 }, { repMin: 8, repMax: 12, weight: 20 }] },
+      db,
+    )
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const sets = await getExerciseSets(we!.id, db)
+    expect(sets.map((x) => [x.targetWeight, x.targetReps])).toEqual([[30, 12], [20, 12]])
+    expect(we!.suggestionType).toBeUndefined()
+  })
+
   it('startet mit Startgewicht und min-Wdh. als Ziel', async () => {
     const { db, day } = await setup()
     const w = await startWorkout(day.id, db)

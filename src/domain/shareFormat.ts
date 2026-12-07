@@ -44,6 +44,10 @@ const sharedPlanExercise = z.object({
   // Negativ = Unterstützung bei Körpergewichtsübungen (z. B. unterstützte Klimmzüge)
   weight: z.number().min(-300).max(2000).nullable().default(null),
   warmupSets: z.number().int().min(0).max(10).default(0),
+  setPlans: z
+    .array(z.object({ repMin: z.number().int().min(1).max(600), repMax: z.number().int().min(1).max(600), weight: z.number().min(-300).max(2000).optional() }))
+    .max(20)
+    .optional(),
   supersetGroup: z.number().int().nullable().default(null),
   notes: z.string().max(500).default(''),
 })
@@ -119,6 +123,7 @@ export async function exportPlan(planId: string, opts: ExportOptions, db: SzaneG
         supersetGroup: pe.supersetGroup ?? null,
         notes: pe.notes,
         warmupSets: pe.warmupSets ?? 0,
+        ...(pe.setPlans?.length ? { setPlans: pe.setPlans.map((s) => ({ repMin: s.repMin, repMax: s.repMax, ...(opts.includeWeights && s.weight != null ? { weight: s.weight } : {}) })) } : {}),
       })
     }
     fileDays.push({ name: day.name, ...(day.shortLabel ? { shortLabel: day.shortLabel } : {}), exercises })
@@ -337,6 +342,7 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
         progressionTrigger: e.progressionTrigger,
         notes: e.notes,
         ...(e.warmupSets ? { warmupSets: e.warmupSets } : {}),
+        ...(e.setPlans?.length ? { setPlans: e.setPlans.slice(0, e.sets) } : {}),
       }))
       await db.planExercises.bulkAdd(rows)
     }
