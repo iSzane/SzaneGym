@@ -1,0 +1,61 @@
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { ClipboardList, Dumbbell, TrendingUp } from 'lucide-react'
+import { useEffect, useRef, type ComponentType } from 'react'
+import { UpdatePrompt } from './UpdatePrompt'
+import { ToastHost } from '@/components/ui/Toast'
+import { useIncomingShare } from '@/platform/incoming'
+import { useAndroidBackButton } from '@/platform/backButton'
+
+const TABS: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { to: '/', label: 'Training', icon: Dumbbell },
+  { to: '/plans', label: 'Pläne', icon: ClipboardList },
+  { to: '/progress', label: 'Fortschritt', icon: TrendingUp },
+]
+
+export function AppLayout() {
+  useIncomingShare()
+  useAndroidBackButton()
+  const { pathname } = useLocation()
+  const mainRef = useRef<HTMLElement>(null)
+  // Gym-Modus ist Vollbild – ohne Tab-Leiste
+  const fullscreen = pathname.startsWith('/workout')
+  // Beim Seitenwechsel nach oben scrollen
+  // (Block statt Ausdruck: scrollTo() liefert in neuen Browsern ein Promise – das darf ein Effect nicht zurückgeben)
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0)
+  }, [pathname])
+
+  return (
+    <div className="flex h-full flex-col">
+      <main ref={mainRef} className="pt-safe flex-1 overflow-y-auto">
+        <div className="mx-auto h-full max-w-lg">
+          <Outlet />
+        </div>
+      </main>
+      <ToastHost />
+      <UpdatePrompt />
+      {!fullscreen && (
+        <nav className="pb-safe border-t border-surface-2 bg-[#0f1215]">
+          <ul className="mx-auto flex max-w-lg">
+            {TABS.map(({ to, label, icon: Icon }) => (
+              <li key={to} className="flex-1">
+                <NavLink
+                  to={to}
+                  end={to === '/'}
+                  // Tab-Wechsel ersetzen den Verlaufseintrag – „Zurück“ wandert so nicht durch alle Tabs
+                  replace
+                  className={({ isActive }) =>
+                    `flex h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`
+                  }
+                >
+                  <Icon className="size-[22px]" />
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </div>
+  )
+}

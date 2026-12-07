@@ -1,0 +1,31 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import { App } from './app/App'
+import { db } from './db/db'
+import { ensureSeed } from './db/seed'
+import { requestPersistentStorage } from './platform'
+
+const root = createRoot(document.getElementById('root')!)
+
+async function start() {
+  try {
+    await ensureSeed(db)
+  } catch (err) {
+    console.error('Datenbank konnte nicht initialisiert werden', err)
+    root.render(
+      <div className="p-6 text-warn">
+        Die Datenbank konnte nicht geöffnet werden. Bitte die App neu starten.
+      </div>,
+    )
+    return
+  }
+  void requestPersistentStorage()
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
+
+void start()

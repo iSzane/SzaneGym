@@ -1,0 +1,241 @@
+import type { SzaneGymDB } from './db'
+import { db as defaultDb } from './db'
+import type { Exercise, Plan, PlanDay, PlanExercise } from './types'
+import { getSettings, setSetting } from './settings'
+import { newId } from '@/lib/id'
+
+/** Standardwerte für eine neu hinzugefügte Übung – KONZEPT.md Kap. 2 */
+export async function defaultPlanExercise(
+  exercise: Exercise,
+  db: SzaneGymDB = defaultDb,
+): Promise<Omit<PlanExercise, 'id' | 'planDayId' | 'orderIndex'>> {
+  const s = await getSettings(db)
+  return {
+    exerciseId: exercise.id,
+    sets: 3,
+    repMin: 6,
+    repMax: 12,
+    targetRir: 1,
+    restSeconds: exercise.category === 'compound' ? s.restCompoundSeconds : s.restIsolationSeconds,
+    weightStep: exercise.defaultWeightStep,
+    progressionTrigger: 'majority',
+    notes: '',
+  }
+}
+
+// ---------- Pläne ----------
+
+export async function createPlan(name: string, db: SzaneGymDB = defaultDb): Promise<Plan> {
+  const now = Date.now()
+  const plan: Plan = { id: newId(), name: name.trim() || 'Neuer Plan', createdAt: now, updatedAt: now }
+  await db.plans.add(plan)
+  // Der erste Plan wird automatisch aktiv
+  const { activePlanId } = await getSettings(db)
+  if (!activePlanId || !(await db.plans.get(activePlanId))) await setSetting('activePlanId', plan.id, db)
+  return plan
+}
+
+export async function touchPlan(planId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.plans.update(planId, { updatedAt: Date.now() })
+}
+
+export async function renamePlan(planId: string, name: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const trimmed = name.trim()
+  if (!trimmed) return
+  await db.plans.update(planId, { name: trimmed, updatedAt: Date.now() })
+}
+
+export async function setActivePlan(planId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await setSetting('activePlanId', planId, db)
+}
+
+/** Löscht Plan inkl. Tage und Übungen. Vergangene Trainings bleiben erhalten (sie sind Momentaufnahmen). */
+export async function deletePlan(planId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays, db.planExercises, db.settings], async () => {
+    const dayIds = (await db.planDays.where('planId').equals(planId).primaryKeys()) as string[]
+    await db.planExercises.where('planDayId').anyOf(dayIds).delete()
+    await db.planDays.bulkDelete(dayIds)
+    await db.plans.delete(planId)
+    const { activePlanId } = await getSettings(db)
+    if (activePlanId === planId) {
+      const next = await db.plans.orderBy('updatedAt').last()
+      if (next) await setSetting('activePlanId', next.id, db)
+      else await db.settings.delete('activePlanId')
+    }
+  })
+}
+
+export async function duplicatePlan(planId: string, db: SzaneGymDB = defaultDb): Promise<Plan> {
+  return db.transaction('rw', [db.plans, db.planDays, db.planExercises, db.settings], async () => {
+    const original = await db.plans.get(planId)
+    if (!original) throw new Error('Plan nicht gefunden')
+    const now = Date.now()
+    const copy: Plan = {
+      id: newId(),
+      name: await uniquePlanName(`${original.name} (Kopie)`, db),
+      createdAt: now,
+      updatedAt: now,
+    }
+    await db.plans.add(copy)
+    const days = await getDays(planId, db)
+    for (const day of days) {
+      const newDayId = newId()
+      await db.planDays.add({ ...day, id: newDayId, planId: copy.id })
+      const exercises = await getDayExercises(day.id, db)
+      await db.planExercises.bulkAdd(exercises.map((e) => ({ ...e, id: newId(), planDayId: newDayId })))
+    }
+    return copy
+  })
+}
+
+/** Hängt " 2", " 3" … an, falls der Name schon existiert. */
+export async function uniquePlanName(name: string, db: SzaneGymDB = defaultDb, ignoreId?: string): Promise<string> {
+  const taken = new Set(
+    (await db.plans.toArray()).filter((p) => p.id !== ignoreId).map((p) => p.name.toLowerCase()),
+  )
+  if (!taken.has(name.toLowerCase())) return name
+  for (let i = 2; ; i++) {
+    const candidate = `${name} ${i}`
+    if (!taken.has(candidate.toLowerCase())) return candidate
+  }
+}
+
+// ---------- Trainingstage ----------
+
+export function getDays(planId: string, db: SzaneGymDB = defaultDb): Promise<PlanDay[]> {
+  return db.planDays.where('[planId+orderIndex]').between([planId, -Infinity], [planId, Infinity]).toArray()
+}
+
+export async function addDay(planId: string, name: string, db: SzaneGymDB = defaultDb): Promise<PlanDay> {
+  const days = await getDays(planId, db)
+  const day: PlanDay = {
+    id: newId(),
+    planId,
+    name: name.trim() || `Tag ${days.length + 1}`,
+    orderIndex: days.length,
+  }
+  await db.planDays.add(day)
+  await touchPlan(planId, db)
+  return day
+}
+
+export async function renameDay(dayId: string, name: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const trimmed = name.trim()
+  const day = await db.planDays.get(dayId)
+  if (!trimmed || !day) return
+  await db.planDays.update(dayId, { name: trimmed })
+  await touchPlan(day.planId, db)
+}
+
+/** Eigenes Kürzel setzen (max. 3 Zeichen); leer = wieder automatisch */
+export async function setDayShortLabel(dayId: string, label: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const day = await db.planDays.get(dayId)
+  if (!day) return
+  const shortLabel = label.trim().toUpperCase().slice(0, 3) || undefined
+  await db.planDays.update(dayId, { shortLabel })
+  await touchPlan(day.planId, db)
+}
+
+export async function deleteDay(dayId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+    const day = await db.planDays.get(dayId)
+    if (!day) return
+    await db.planExercises.where('planDayId').equals(dayId).delete()
+    await db.planDays.delete(dayId)
+    await reindex(db.planDays, await getDays(day.planId, db))
+    await touchPlan(day.planId, db)
+  })
+}
+
+export async function reorderDays(planId: string, orderedIds: string[], db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays], async () => {
+    await Promise.all(orderedIds.map((id, i) => db.planDays.update(id, { orderIndex: i })))
+    await touchPlan(planId, db)
+  })
+}
+
+// ---------- Übungen im Tag ----------
+
+export function getDayExercises(dayId: string, db: SzaneGymDB = defaultDb): Promise<PlanExercise[]> {
+  return db.planExercises.where('[planDayId+orderIndex]').between([dayId, -Infinity], [dayId, Infinity]).toArray()
+}
+
+export async function addExerciseToDay(
+  dayId: string,
+  exercise: Exercise,
+  db: SzaneGymDB = defaultDb,
+): Promise<PlanExercise> {
+  const day = await db.planDays.get(dayId)
+  if (!day) throw new Error('Trainingstag nicht gefunden')
+  const existing = await getDayExercises(dayId, db)
+  const pe: PlanExercise = {
+    id: newId(),
+    planDayId: dayId,
+    orderIndex: existing.length,
+    ...(await defaultPlanExercise(exercise, db)),
+  }
+  await db.planExercises.add(pe)
+  await touchPlan(day.planId, db)
+  return pe
+}
+
+export async function updatePlanExercise(
+  id: string,
+  changes: Partial<Omit<PlanExercise, 'id' | 'planDayId'>>,
+  db: SzaneGymDB = defaultDb,
+): Promise<void> {
+  const pe = await db.planExercises.get(id)
+  if (!pe) return
+  await db.planExercises.update(id, changes)
+  const day = await db.planDays.get(pe.planDayId)
+  if (day) await touchPlan(day.planId, db)
+}
+
+export async function removePlanExercise(id: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+    const pe = await db.planExercises.get(id)
+    if (!pe) return
+    await db.planExercises.delete(id)
+    await reindex(db.planExercises, await getDayExercises(pe.planDayId, db))
+    const day = await db.planDays.get(pe.planDayId)
+    if (day) await touchPlan(day.planId, db)
+  })
+}
+
+export async function reorderDayExercises(
+  dayId: string,
+  orderedIds: string[],
+  db: SzaneGymDB = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+    await Promise.all(orderedIds.map((id, i) => db.planExercises.update(id, { orderIndex: i })))
+    const day = await db.planDays.get(dayId)
+    if (day) await touchPlan(day.planId, db)
+  })
+}
+
+// ---------- Nächster Trainingstag ----------
+
+/**
+ * Der nächste Tag im Plan: der nach dem zuletzt trainierten Tag dieses Plans, sonst der erste.
+ * (Wird in Phase 2 mit echten Trainings gefüllt.)
+ */
+export async function nextPlanDay(planId: string, db: SzaneGymDB = defaultDb): Promise<PlanDay | undefined> {
+  const days = await getDays(planId, db)
+  if (days.length === 0) return undefined
+  const dayIds = new Set(days.map((d) => d.id))
+  const workouts = await db.workouts.orderBy('startedAt').reverse().toArray()
+  const last = workouts.find((w) => w.endedAt && w.planDayId && dayIds.has(w.planDayId))
+  if (!last) return days[0]
+  const idx = days.findIndex((d) => d.id === last.planDayId)
+  return days[(idx + 1) % days.length]
+}
+
+// ---------- intern ----------
+
+async function reindex<T extends { id: string; orderIndex: number }>(
+  table: { update: (id: string, changes: { orderIndex: number }) => Promise<number> },
+  rows: T[],
+): Promise<void> {
+  await Promise.all(rows.map((r, i) => (r.orderIndex === i ? undefined : table.update(r.id, { orderIndex: i }))))
+}

@@ -1,0 +1,128 @@
+// Doppelte Progression – KONZEPT.md Kap. 4. Reine Funktionen, keine Datenbank.
+import type { ProgressionTrigger, SuggestionType } from '@/db/types'
+
+export interface PerformedSet {
+  weight: number
+  reps: number
+  rir?: number
+}
+
+export interface ProgressionParams {
+  sets: number
+  repMin: number
+  repMax: number
+  targetRir: number
+  weightStep: number
+  trigger: ProgressionTrigger
+  /** Startgewicht aus dem Plan, falls es noch keine Historie gibt */
+  startWeight?: number
+}
+
+export interface Suggestion {
+  type: SuggestionType | 'first'
+  /** Vorgeschlagenes Gewicht (undefined = Körpergewicht / unbekannt) */
+  weight?: number
+  /** Gewicht des letzten Trainings (für „statt …“) */
+  previousWeight?: number
+  /** Ziel-Wdh. je Arbeitssatz (Länge = params.sets) */
+  targetReps: number[]
+}
+
+/** Geschätztes 1RM nach Epley */
+export function e1rm(weight: number, reps: number): number {
+  if (reps <= 0) return 0
+  if (reps === 1) return weight
+  return weight * (1 + reps / 30)
+}
+
+/** Wie viele Arbeitssätze müssen das Maximum erreichen? */
+export function requiredAtMax(sets: number, trigger: ProgressionTrigger): number {
+  if (trigger === 'all_sets') return sets
+  if (trigger === 'first_set') return 1
+  return Math.ceil(sets / 2)
+}
+
+export function triggerMet(reps: number[], p: Pick<ProgressionParams, 'repMin' | 'repMax' | 'trigger'>): boolean {
+  if (reps.length === 0) return false
+  if (p.trigger === 'first_set') return (reps[0] ?? 0) >= p.repMax
+  if (p.trigger === 'all_sets') return reps.every((r) => r >= p.repMax)
+  const atMax = reps.filter((r) => r >= p.repMax).length
+  return atMax >= requiredAtMax(reps.length, 'majority') && reps.every((r) => r >= p.repMin)
+}
+
+const round = (n: number) => Math.round(n * 100) / 100
+const fill = (n: number, v: number) => Array.from({ length: n }, () => v)
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+
+/**
+ * Vorschlag fürs nächste Training.
+ * @param last Arbeitssätze des letzten Trainings dieser Übung (leer = noch nie trainiert)
+ * @param beforeLast Arbeitssätze des vorletzten Trainings (für „Gewicht ↓“)
+ */
+export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p: ProgressionParams): Suggestion {
+  if (last.length === 0) {
+    return { type: 'first', weight: p.startWeight, targetReps: fill(p.sets, p.repMin) }
+  }
+
+  // Maßgebliches Gewicht = häufigstes Gewicht der Arbeitssätze (bei Gleichstand das höhere)
+  const weight = modeWeight(last)
+  const atWeight = last.filter((s) => s.weight === weight)
+  const reps = atWeight.map((s) => s.reps)
+  const lastReps = (i: number) => last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin
+  const canAddWeight = p.weightStep > 0 && weight > 0
+
+  if (triggerMet(reps, p) && canAddWeight) {
+    // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
+    const rirs = atWeight.map((s) => s.rir).filter((r): r is number => r != null)
+    const veryEasy = rirs.length > 0 && Math.min(...rirs) >= 4
+    const next = round(weight + p.weightStep * (veryEasy ? 2 : 1))
+    const targetReps = Array.from({ length: p.sets }, (_, i) => {
+      const s = last[i] ?? last[last.length - 1]!
+      const est = Math.floor(30 * (e1rm(s.weight, s.reps) / next - 1))
+      return clamp(est, p.repMin, p.repMax)
+    })
+    return { type: 'weight_up', weight: next, previousWeight: weight, targetReps }
+  }
+
+  if (reps.every((r) => r >= p.repMin)) {
+    // Körpergewicht oder kein Schritt: über das Maximum hinaus steigern
+    const cap = canAddWeight ? p.repMax : Infinity
+    const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + 1, cap))
+    return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps }
+  }
+
+  const prevBelow =
+    beforeLast.length > 0 && beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
+  if (prevBelow && canAddWeight) {
+    const next = round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05)))
+    return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin) }
+  }
+
+  return {
+    type: 'hold',
+    weight: weight || undefined,
+    previousWeight: weight || undefined,
+    targetReps: Array.from({ length: p.sets }, (_, i) => Math.max(p.repMin, lastReps(i))),
+  }
+}
+
+/** Vorschlag verworfen (z. B. nächstes Gewicht existiert nicht): Wdh. über das Maximum hinaus steigern. */
+export function dismissedSuggestion(last: PerformedSet[], p: ProgressionParams): Suggestion {
+  const weight = last.length ? modeWeight(last) : p.startWeight
+  const targetReps = Array.from({ length: p.sets }, (_, i) => (last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin - 1) + 1)
+  return { type: 'hold', weight: weight || undefined, previousWeight: weight || undefined, targetReps }
+}
+
+function modeWeight(sets: PerformedSet[]): number {
+  const counts = new Map<number, number>()
+  for (const s of sets) counts.set(s.weight, (counts.get(s.weight) ?? 0) + 1)
+  let best = 0
+  let bestCount = -1
+  for (const [w, c] of counts) {
+    if (c > bestCount || (c === bestCount && w > best)) {
+      best = w
+      bestCount = c
+    }
+  }
+  return best
+}

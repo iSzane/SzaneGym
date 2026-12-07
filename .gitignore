@@ -1,0 +1,23 @@
+node_modules
+dist
+dev-dist
+coverage
+*.log
+.DS_Store
+
+# Android build output (das android/-Projekt selbst wird versioniert)
+android/app/build
+android/build
+android/.gradle
+android/.idea
+android/local.properties
+android/app/src/main/assets/public
+android/capacitor-cordova-android-plugins
+
+# Signaturschlüssel NIEMALS committen
+*.jks
+*.keystore
+keystore.properties
+
+# TypeScript-Buildcache
+*.tsbuildinfo

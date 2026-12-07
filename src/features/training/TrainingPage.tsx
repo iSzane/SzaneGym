@@ -1,0 +1,275 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { ArrowUp, ChevronRight, ClipboardList, Dumbbell, Play } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ButtonLink } from '@/components/ui/Button'
+import { db } from '@/db/db'
+import { getDays, nextPlanDay } from '@/db/plans'
+import { useSettings } from '@/db/settings'
+import { DAY_MS, dayLabel, lastDoneAt, periodStats, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
+import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
+import { formatNumber, formatReps, kgToDisplay } from '@/lib/format'
+import { formatDelta, formatLastSets } from '@/features/workout/formatStats'
+import { useNow } from '@/features/workout/restTimer'
+
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+export function TrainingPage() {
+  const navigate = useNavigate()
+  const settings = useSettings()
+  const now = useNow(30_000)
+  const todayIndex = (new Date(now).getDay() + 6) % 7
+  const activePlanId = settings?.activePlanId
+  const unit = settings?.unit ?? 'kg'
+
+  // Neu berechnen, sobald ein neuer Tag beginnt – die App bleibt auf dem Handy oft tagelang offen
+  const today = new Date(now).toDateString()
+  const overview = useLiveQuery(async () => {
+    const summaries = await workoutSummaries()
+    const weekStart = startOfWeek()
+    const week: ({ label: string; workoutId: string } | null)[] = Array.from({ length: 7 }, () => null)
+    const thisWeek = summaries.filter((s) => s.workout.startedAt >= weekStart)
+    // Eigenes Kürzel des Trainingstags (falls gesetzt) – sonst aus dem Trainingsnamen abgeleitet
+    const dayIds = [...new Set(thisWeek.map((s) => s.workout.planDayId).filter((id): id is string => !!id))]
+    const days = new Map((await db.planDays.bulkGet(dayIds)).filter((d) => !!d).map((d) => [d.id, d]))
+    for (const s of thisWeek) {
+      const i = (new Date(s.workout.startedAt).getDay() + 6) % 7
+      week[i] ??= {
+        label: dayLabel({ name: s.workout.name, shortLabel: s.workout.planDayId ? days.get(s.workout.planDayId)?.shortLabel : undefined }),
+        workoutId: s.workout.id,
+      }
+    }
+    return { stats: periodStats(summaries, Date.now() - 30 * DAY_MS), week, total: summaries.length, running: await getRunningWorkout() }
+  }, [today])
+
+  const data = useLiveQuery(async () => {
+    if (!activePlanId) return null
+    const plan = await db.plans.get(activePlanId)
+    if (!plan) return null
+    return { plan, days: await getDays(plan.id), next: await nextPlanDay(plan.id) }
+  }, [activePlanId])
+
+  const [selectedDayId, setSelectedDayId] = useState<string | null>(null)
+  useEffect(() => {
+    setSelectedDayId(null)
+  }, [activePlanId])
+  const dayId = selectedDayId ?? data?.next?.id ?? null
+
+  const planned = useLiveQuery(async () => (dayId ? planDaySuggestions(dayId) : []), [dayId])
+
+  const lastDone = useLiveQuery(async () => (dayId ? ((await lastDoneAt(dayId)) ?? null) : undefined), [dayId])
+  const day = data?.days.find((d) => d.id === dayId)
+  const isNext = day?.id === data?.next?.id
+  const running = overview?.running
+  // Alle 2 Wochen erinnern – aber erst, wenn es überhaupt etwas zu sichern gibt
+  const backupDue = !!settings && (overview?.total ?? 0) > 0 && now - (settings.lastBackupAt ?? 0) > 14 * DAY_MS
+  const increases = planned?.filter((p) => p.suggestion.type === 'weight_up').length ?? 0
+  const minutes = planned ? Math.round(planned.reduce((a, p) => a + p.pe.sets * (p.pe.restSeconds + 45), 0) / 60 / 5) * 5 : 0
+  const stats = overview?.stats
+  const date = new Date(now).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  const start = async () => {
+    if (!dayId) return
+    await startWorkout(dayId)
+    navigate('/workout')
+  }
+
+  return (
+    <>
+      <PageHeader eyebrow={date} title={settings?.userName ? `Hi ${settings.userName}` : 'Training'} />
+      <div className="space-y-3 px-4 pb-6 tabular-nums">
+        <section aria-label="Diese Woche" className="flex justify-between rounded-2xl bg-surface px-3.5 py-3">
+          {WEEKDAYS.map((d, i) => {
+            const mark = overview?.week[i]
+            const today = i === todayIndex
+            return (
+              <div key={d} className="flex w-10 flex-col items-center gap-1.5">
+                <span className={`text-[11px] font-semibold ${today ? 'text-text' : 'text-muted'}`}>{d}</span>
+                {(() => {
+                  const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold text-accent ${mark ? 'bg-accent/16 active:bg-accent/30' : 'bg-surface-2'} ${today ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
+                  return mark ? (
+                    <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} className={cls} aria-label={`Einheit am ${d} öffnen`}>
+                      {mark.label}
+                    </Link>
+                  ) : (
+                    <span className={cls} />
+                  )
+                })()}
+              </div>
+            )
+          })}
+        </section>
+
+        <div className="grid grid-cols-3 gap-2">
+          <StatTile value={stats ? String(stats.workouts) : '–'} label="Einheiten · 30 T." to="/progress" />
+          <StatTile
+            value={stats?.delta == null ? '–' : formatDelta(stats.delta)}
+            label="Leistung · 30 T."
+            tone={stats?.delta == null ? undefined : stats.delta >= 0 ? 'up' : 'down'}
+          />
+          <StatTile value={stats ? String(stats.records) : '–'} label="Rekorde · 30 T." />
+        </div>
+
+        {backupDue && (
+          <Link to="/settings" className="flex items-center gap-3 rounded-2xl bg-warn/12 px-4 py-3 text-sm">
+            <span className="flex-1">
+              <span className="font-semibold text-orange-300">Zeit für ein Backup</span>
+              <span className="block text-xs text-muted">Sichere deine Trainings, falls dein Handy mal weg ist.</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" />
+          </Link>
+        )}
+
+        {running && (
+          <Link to="/workout" className="flex items-center gap-3 rounded-[20px] border border-accent/50 bg-accent/10 p-4">
+            <span className="relative flex size-3">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
+              <span className="relative inline-flex size-3 rounded-full bg-accent" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">Training läuft: {running.name}</div>
+              <div className="text-xs text-muted">seit {Math.max(1, Math.round((now - running.startedAt) / 60000))} min</div>
+            </div>
+            <span className="rounded-xl bg-accent px-3 py-2 text-sm font-bold text-bg">Fortsetzen</span>
+          </Link>
+        )}
+
+        {data === null && (
+          <section className="rounded-[20px] bg-surface">
+            <EmptyState
+              icon={Dumbbell}
+              title="Noch kein aktiver Plan"
+              text="Erstelle einen Plan, wähle eine Vorlage oder importiere einen Plan von deinem Trainingspartner."
+            >
+              <ButtonLink to="/plans" className="w-full">
+                <ClipboardList className="size-5" />
+                Zu den Plänen
+              </ButtonLink>
+            </EmptyState>
+          </section>
+        )}
+
+        {data && (
+          <section className="space-y-3 rounded-[20px] bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <Link to={`/plans/${data.plan.id}`} className="flex min-w-0 items-center gap-0.5 text-xs font-medium text-muted">
+                <span className="truncate">{data.plan.name}</span>
+                <ChevronRight className="size-3.5 shrink-0" />
+              </Link>
+              {day && (
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isNext ? 'bg-accent text-bg' : 'bg-surface-2 text-muted'}`}>
+                  {isNext ? 'HEUTE DRAN' : 'AUSGEWÄHLT'}
+                </span>
+              )}
+            </div>
+
+            {data.days.length === 0 ? (
+              <p className="py-4 text-center text-muted">
+                Der Plan hat noch keine Trainingstage.{' '}
+                <Link to={`/plans/${data.plan.id}`} className="text-accent">
+                  Jetzt anlegen
+                </Link>
+              </p>
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="truncate text-2xl font-extrabold tracking-tight">{day?.name}</h2>
+                  <span className="shrink-0 text-xs text-muted">
+                    {planned?.length ?? 0} Übungen{minutes > 0 && ` · ~${minutes} min`}
+                  </span>
+                </div>
+                {lastDone !== undefined && (
+                  <p className="-mt-1.5 text-xs text-muted">
+                    {lastDone === null ? 'Noch nie gemacht' : `Zuletzt gemacht: ${relativeDayLong(lastDone, now)}`}
+                  </p>
+                )}
+
+                {data.days.length > 1 && (
+                  <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
+                    {data.days.map((d) => (
+                      <button
+                        key={d.id}
+                        onClick={() => setSelectedDayId(d.id)}
+                        className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold ${d.id === dayId ? 'bg-surface-2 text-text' : 'border border-border text-muted'}`}
+                      >
+                        {d.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <ol>
+                  {planned?.map(({ pe, exercise, suggestion, last }, i) => {
+                    const up = suggestion.type === 'weight_up'
+                    const down = suggestion.type === 'weight_down'
+                    return (
+                      <li key={pe.id} className="flex items-center gap-2.5 border-b border-surface-2 px-1 py-[7px] last:border-0">
+                        <span className="w-[18px] text-xs font-semibold text-muted">{i + 1}</span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-sm font-medium">{exercise?.name ?? '?'}</span>
+                          <span className="truncate text-[11px] text-muted">{last.length ? `Zuletzt ${formatLastSets(last, unit)}` : 'Noch nicht trainiert'}</span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end">
+                          <span className={`text-[13px] font-bold ${up ? 'text-suggest' : down ? 'text-warn' : ''}`}>
+                            {suggestion.weight != null ? `${formatNumber(kgToDisplay(suggestion.weight, unit))} ${unit}` : '–'}
+                            {up && ' ↑'}
+                            {down && ' ↓'}
+                          </span>
+                          <span className="text-[11px] text-muted">
+                            {pe.sets}×{formatReps(pe.repMin, pe.repMax)}
+                          </span>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ol>
+
+                {increases > 0 && (
+                  <p className="flex items-center gap-2 text-xs font-medium text-suggest">
+                    <ArrowUp className="size-3.5" strokeWidth={2.5} />
+                    {increases === 1 ? '1 Steigerung vorgeschlagen' : `${increases} Steigerungen vorgeschlagen`}
+                  </p>
+                )}
+
+                {running ? (
+                  <Link to="/workout" className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-surface-2 text-[17px] font-extrabold">
+                    Laufendes Training fortsetzen
+                  </Link>
+                ) : (
+                  <button
+                    onClick={() => void start()}
+                    disabled={!planned?.length}
+                    className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-accent text-[17px] font-extrabold text-bg active:brightness-90 disabled:opacity-40"
+                  >
+                    <Play className="size-[18px] fill-current" /> Training starten
+                  </button>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+    </>
+  )
+}
+
+function StatTile({ value, label, tone, to }: { value: string; label: string; tone?: 'up' | 'down'; to?: string }) {
+  const content = (
+    <>
+      <div className={`text-[22px] leading-tight font-extrabold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : ''}`}>{value}</div>
+      <div className="mt-0.5 flex items-center text-[11px] text-muted">
+        {label}
+        {to && <ChevronRight className="ml-auto size-3.5 shrink-0" />}
+      </div>
+    </>
+  )
+  return to ? (
+    <Link to={to} className="rounded-[14px] bg-surface p-3 active:bg-surface-2" aria-label={`${label} – Verlauf öffnen`}>
+      {content}
+    </Link>
+  ) : (
+    <div className="rounded-[14px] bg-surface p-3">{content}</div>
+  )
+}

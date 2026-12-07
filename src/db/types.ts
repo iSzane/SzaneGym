@@ -1,0 +1,182 @@
+// Datenmodell – siehe KONZEPT.md Kap. 7.
+// Gewichte werden intern immer in kg gespeichert.
+
+export const MUSCLES = [
+  'chest',
+  'lats',
+  'upper_back',
+  'lower_back',
+  'front_delts',
+  'side_delts',
+  'rear_delts',
+  'biceps',
+  'triceps',
+  'forearms',
+  'quads',
+  'hamstrings',
+  'glutes',
+  'adductors',
+  'calves',
+  'abs',
+] as const
+export type Muscle = (typeof MUSCLES)[number]
+
+export const EQUIPMENT = ['barbell', 'dumbbell', 'ez_bar', 'machine', 'cable', 'smith', 'bodyweight'] as const
+export type Equipment = (typeof EQUIPMENT)[number]
+
+export type ExerciseCategory = 'compound' | 'isolation'
+export type ExerciseType = 'weight_reps' | 'reps' | 'time'
+
+export interface Exercise {
+  id: string
+  /** Stabiler Schlüssel – wird beim Teilen von Plänen zur Zuordnung genutzt */
+  key: string
+  name: string
+  primaryMuscle: Muscle
+  secondaryMuscles: Muscle[]
+  equipment: Equipment
+  category: ExerciseCategory
+  type: ExerciseType
+  /** ⭐ Empfohlen: gute Studienlage / Belastung in gedehnter Position */
+  isRecommended: boolean
+  isCustom: boolean
+  /** Kurzer Ausführungshinweis */
+  cue: string
+  defaultWeightStep: number
+  archivedAt?: number
+}
+
+export type ProgressionTrigger = 'majority' | 'all_sets' | 'first_set'
+
+export interface Plan {
+  id: string
+  name: string
+  author?: string
+  importedFrom?: string
+  importedAt?: number
+  createdAt: number
+  updatedAt: number
+  archivedAt?: number
+}
+
+export interface PlanDay {
+  id: string
+  planId: string
+  name: string
+  /** Eigenes Kürzel für Kalender/Wochenanzeige (z. B. „OK“) – leer = automatisch aus dem Namen */
+  shortLabel?: string
+  orderIndex: number
+}
+
+export interface PlanExercise {
+  id: string
+  planDayId: string
+  exerciseId: string
+  orderIndex: number
+  supersetGroup?: number
+  sets: number
+  repMin: number
+  repMax: number
+  targetRir: number
+  restSeconds: number
+  startWeight?: number
+  weightStep: number
+  progressionTrigger: ProgressionTrigger
+  notes: string
+}
+
+export interface Workout {
+  id: string
+  planDayId?: string
+  name: string
+  startedAt: number
+  /** undefined = Training läuft noch */
+  endedAt?: number
+  notes: string
+}
+
+export type SuggestionType = 'weight_up' | 'reps_up' | 'weight_down' | 'hold'
+
+export interface WorkoutExercise {
+  id: string
+  workoutId: string
+  exerciseId: string
+  planExerciseId?: string
+  orderIndex: number
+  supersetGroup?: number
+  notes: string
+  suggestionType?: SuggestionType
+  suggestionAccepted?: boolean
+  /** Ursprünglicher Vorschlag (für „Übernehmen“ nach „Verwerfen“) */
+  suggestionWeight?: number
+  suggestionReps?: number[]
+  /** Gewicht des letzten Trainings dieser Übung */
+  previousWeight?: number
+  // Momentaufnahme der Plan-Vorgaben – der Verlauf bleibt so auch nach Planänderungen korrekt
+  repMin?: number
+  repMax?: number
+  targetRir?: number
+  restSeconds?: number
+  weightStep?: number
+}
+
+export type SetType = 'warmup' | 'working' | 'drop'
+
+export interface WorkoutSet {
+  id: string
+  workoutExerciseId: string
+  orderIndex: number
+  setType: SetType
+  targetWeight?: number
+  targetReps?: number
+  actualWeight?: number
+  actualReps?: number
+  rir?: number
+  /** undefined = Satz noch offen */
+  completedAt?: number
+}
+
+export type RecordType = 'max_weight' | 'e1rm' | 'reps_at_weight'
+
+export interface PersonalRecord {
+  id: string
+  exerciseId: string
+  type: RecordType
+  value: number
+  workoutSetId: string
+  achievedAt: number
+}
+
+/** Körperdaten eines Tages – höchstens ein Eintrag pro Tag */
+export interface BodyEntry {
+  id: string
+  /** Tagesbeginn (lokale Zeit, 00:00) */
+  date: number
+  /** Körpergewicht in kg */
+  weight?: number
+  /** Körperfett in % */
+  bodyFat?: number
+  /** Bauchumfang in cm */
+  waist?: number
+  createdAt: number
+}
+
+export interface Settings {
+  unit: 'kg' | 'lbs'
+  restCompoundSeconds: number
+  restIsolationSeconds: number
+  showRir: boolean
+  userName: string
+  /** Profilbild als verkleinertes JPEG (data-URL) */
+  avatar?: string
+  /** Körpergröße in cm – für den BMI */
+  heightCm?: number
+  activePlanId?: string
+  lastBackupAt?: number
+  seedVersion: number
+}
+
+export interface SettingRow<K extends keyof Settings = keyof Settings> {
+  key: K
+  value: Settings[K]
+}

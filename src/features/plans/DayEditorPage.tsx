@@ -1,0 +1,154 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { MoreVertical, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
+import { SortableList } from '@/components/ui/SortableList'
+import { db } from '@/db/db'
+import { deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayShortLabel } from '@/db/plans'
+import { useSettings } from '@/db/settings'
+import { formatReps, formatRest, formatWeight } from '@/lib/format'
+import { exerciseHistory } from '@/db/workouts'
+import { dayLabel, dayShortLabel, lastDoneAt, relativeDayLong } from '@/db/stats'
+import { formatLastSets } from '@/features/workout/formatStats'
+import { NameSheet } from './NameSheet'
+import { PlanExerciseSheet } from './PlanExerciseSheet'
+
+export function DayEditorPage() {
+  const { planId = '', dayId = '' } = useParams()
+  const navigate = useNavigate()
+  const settings = useSettings()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [labelOpen, setLabelOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+
+  const day = useLiveQuery(() => db.planDays.get(dayId), [dayId])
+  const plan = useLiveQuery(() => db.plans.get(planId), [planId])
+  const rows = useLiveQuery(async () => {
+    const pes = await getDayExercises(dayId)
+    const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
+    return Promise.all(pes.map(async (pe, i) => ({ ...pe, exercise: exs[i], last: (await exerciseHistory(pe.exerciseId, db, { limit: 1 }))[0]?.sets ?? [] })))
+  }, [dayId])
+  const lastDone = useLiveQuery(async () => (await lastDoneAt(dayId)) ?? null, [dayId])
+
+  if (day === undefined && rows === undefined) return null
+  if (!day) {
+    return (
+      <>
+        <PageHeader title="Trainingstag" backTo={`/plans/${planId}`} />
+        <p className="p-6 text-center text-muted">Dieser Trainingstag existiert nicht mehr.</p>
+      </>
+    )
+  }
+
+  const unit = settings?.unit ?? 'kg'
+
+  return (
+    <>
+      <PageHeader
+        title={day.name}
+        eyebrow={plan?.name}
+        backTo={`/plans/${planId}`}
+        action={
+          <div className="flex gap-2">
+          <Link to={`/plans/${planId}/days/${day.id}/add`} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-bg" aria-label="Übung hinzufügen">
+            <Plus className="size-[22px]" strokeWidth={2.6} />
+          </Link>
+          <button onClick={() => setMenuOpen(true)} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Tag-Menü">
+            <MoreVertical className="size-5" />
+          </button>
+          </div>
+        }
+      />
+      <div className="px-4 pb-6 tabular-nums">
+        {lastDone !== undefined && (
+          <p className="mb-2 flex items-center justify-between px-1 text-xs text-muted">
+            <span>{lastDone === null ? 'Noch nie gemacht' : `Zuletzt gemacht: ${relativeDayLong(lastDone)}`}</span>
+            {lastDone !== null && (
+              <Link to={`/progress?day=${day.id}`} className="font-semibold text-accent">
+                Verlauf ›
+              </Link>
+            )}
+          </p>
+        )}
+        {rows && rows.length === 0 && (
+          <p className="px-1 py-6 text-center text-muted">Noch keine Übungen. Füge die erste hinzu.</p>
+        )}
+        {rows && rows.length > 0 && (
+          <SortableList
+            items={rows}
+            onReorder={(ids) => void reorderDayExercises(day.id, ids)}
+            className="space-y-1.5"
+            renderItem={(r, handle) => (
+              <div className="flex items-center rounded-[14px] bg-surface pr-3">
+                {handle}
+                <button onClick={() => setEditId(r.id)} className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm font-semibold">{r.exercise?.name ?? 'Unbekannte Übung'}</span>
+                    <span className="truncate text-[11px] text-muted">
+                      {r.sets} × {formatReps(r.repMin, r.repMax)}
+                      {settings?.showRir && ` · RIR ${r.targetRir}`} · {formatRest(r.restSeconds)}
+                      {r.notes && ` · ${r.notes}`}
+                    </span>
+                    <span className="truncate text-[11px] text-muted/80">{r.last.length ? `Zuletzt ${formatLastSets(r.last, unit)}` : 'Noch nicht trainiert'}</span>
+                  </span>
+                  <span className="shrink-0 text-[13px] font-bold">{r.startWeight != null ? formatWeight(r.startWeight, unit) : ''}</span>
+                </button>
+              </div>
+            )}
+          />
+        )}
+        <Link
+          to={`/plans/${planId}/days/${day.id}/add`}
+          className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-accent font-semibold text-bg"
+        >
+          <Plus className="size-5" /> Übung hinzufügen
+        </Link>
+        {rows && rows.length > 1 && <p className="mt-3 text-center text-xs text-muted">Am Griff ⋮⋮ ziehen, um die Reihenfolge zu ändern.</p>}
+      </div>
+
+      <PlanExerciseSheet planExerciseId={editId} onClose={() => setEditId(null)} />
+
+      <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={day.name}>
+        <SheetAction icon={Pencil} label="Umbenennen" onClick={() => { setMenuOpen(false); setRenameOpen(true) }} />
+        <SheetAction icon={Tag} label={`Kürzel: ${dayLabel(day)}`} onClick={() => { setMenuOpen(false); setLabelOpen(true) }} />
+        <SheetAction icon={Trash2} label="Trainingstag löschen" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
+      </Sheet>
+      <NameSheet
+        open={renameOpen}
+        title="Tag umbenennen"
+        initial={day.name}
+        confirmLabel="Speichern"
+        onClose={() => setRenameOpen(false)}
+        onSave={(name) => void renameDay(day.id, name)}
+      />
+      <NameSheet
+        open={labelOpen}
+        title="Kürzel für den Kalender"
+        initial={day.shortLabel ?? ''}
+        placeholder={dayShortLabel(day.name)}
+        maxLength={3}
+        allowEmpty
+        hint={`Max. 3 Zeichen, z. B. OK, UK, GK. Leer lassen = automatisch („${dayShortLabel(day.name)}“).`}
+        confirmLabel="Speichern"
+        onClose={() => setLabelOpen(false)}
+        onSave={(label) => void setDayShortLabel(day.id, label)}
+      />
+      <ConfirmSheet
+        open={deleteOpen}
+        title="Trainingstag löschen?"
+        text={`„${day.name}“ und seine Übungen werden aus dem Plan entfernt.`}
+        confirmLabel="Löschen"
+        danger
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={async () => {
+          await deleteDay(day.id)
+          navigate(`/plans/${planId}`, { replace: true })
+        }}
+      />
+    </>
+  )
+}

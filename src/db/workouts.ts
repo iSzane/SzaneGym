@@ -1,0 +1,497 @@
+// Live-Training (Gym-Modus) – KONZEPT.md Kap. 3.1 C. Jeder Satz wird sofort gespeichert.
+import type { SzaneGymDB } from './db'
+import { db as defaultDb } from './db'
+import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, WorkoutSet } from './types'
+import { defaultPlanExercise, getDayExercises } from './plans'
+import { newId } from '@/lib/id'
+import { dismissedSuggestion, e1rm, suggestNext, type PerformedSet, type ProgressionParams, type Suggestion } from '@/domain/progression'
+
+export interface ExerciseSession {
+  workout: Workout
+  sets: PerformedSet[]
+}
+
+/** Abgeschlossene Trainings einer Übung, neueste zuerst – nur erledigte Arbeitssätze. */
+export async function exerciseHistory(
+  exerciseId: string,
+  db: SzaneGymDB = defaultDb,
+  opts: { before?: number; limit?: number } = {},
+): Promise<ExerciseSession[]> {
+  const wes = await db.workoutExercises.where('exerciseId').equals(exerciseId).toArray()
+  if (wes.length === 0) return []
+  const workouts = await db.workouts.bulkGet([...new Set(wes.map((w) => w.workoutId))])
+  const byId = new Map(workouts.filter((w): w is Workout => !!w?.endedAt).map((w) => [w.id, w]))
+  const relevant = wes
+    .filter((we) => {
+      const w = byId.get(we.workoutId)
+      return w && (opts.before == null || w.startedAt < opts.before)
+    })
+    .sort((a, b) => byId.get(b.workoutId)!.startedAt - byId.get(a.workoutId)!.startedAt)
+    .slice(0, opts.limit ?? Infinity)
+  const result: ExerciseSession[] = []
+  for (const we of relevant) {
+    const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).sortBy('orderIndex'))
+      .filter((s) => s.completedAt && s.setType === 'working' && s.actualReps != null)
+      .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir }))
+    if (sets.length) result.push({ workout: byId.get(we.workoutId)!, sets })
+  }
+  return result
+}
+
+export function progressionParams(
+  pe: Pick<PlanExercise, 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'weightStep' | 'progressionTrigger' | 'startWeight'>,
+): ProgressionParams {
+  return {
+    sets: pe.sets,
+    repMin: pe.repMin,
+    repMax: pe.repMax,
+    targetRir: pe.targetRir,
+    weightStep: pe.weightStep,
+    trigger: pe.progressionTrigger,
+    startWeight: pe.startWeight,
+  }
+}
+
+export interface PlannedExercise {
+  pe: PlanExercise
+  exercise: Exercise | undefined
+  suggestion: Suggestion
+  last: PerformedSet[]
+}
+
+/** Vorschläge für alle Übungen eines Trainingstags (für „Heute dran“ und den Trainingsstart). */
+export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = defaultDb): Promise<PlannedExercise[]> {
+  const pes = await getDayExercises(planDayId, db)
+  const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
+  return Promise.all(
+    pes.map(async (pe, i) => {
+      const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
+      return {
+        pe,
+        exercise: exs[i],
+        suggestion: suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], progressionParams(pe)),
+        last: last?.sets ?? [],
+      }
+    }),
+  )
+}
+
+export async function getRunningWorkout(db: SzaneGymDB = defaultDb): Promise<Workout | undefined> {
+  return db.workouts.filter((w) => w.endedAt == null).first()
+}
+
+/** Plan-Vorgaben einer Übung (aus dem Plan oder Standardwerte) */
+type ExerciseSpec = Pick<
+  PlanExercise,
+  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup'
+>
+
+/** Baut Übung + Sätze für ein Training inkl. Vorschlag aus der Historie. */
+async function buildWorkoutExercise(
+  workoutId: string,
+  orderIndex: number,
+  spec: ExerciseSpec,
+  planExerciseId: string | undefined,
+  before: number,
+  db: SzaneGymDB,
+): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }> {
+  const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
+  const suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], progressionParams(spec))
+  const weId = newId()
+  const we: WorkoutExercise = {
+    id: weId,
+    workoutId,
+    exerciseId: spec.exerciseId,
+    planExerciseId,
+    orderIndex,
+    supersetGroup: spec.supersetGroup,
+    notes: spec.notes,
+    suggestionType: suggestion.type === 'first' ? undefined : suggestion.type,
+    suggestionAccepted: suggestion.type === 'weight_up' || suggestion.type === 'weight_down' ? true : undefined,
+    suggestionWeight: suggestion.weight,
+    suggestionReps: suggestion.targetReps,
+    previousWeight: suggestion.previousWeight,
+    repMin: spec.repMin,
+    repMax: spec.repMax,
+    targetRir: spec.targetRir,
+    restSeconds: spec.restSeconds,
+    weightStep: spec.weightStep,
+  }
+  const sets: WorkoutSet[] = suggestion.targetReps.map((reps, j) => ({
+    id: newId(),
+    workoutExerciseId: weId,
+    orderIndex: j,
+    setType: 'working',
+    targetWeight: suggestion.weight,
+    targetReps: reps,
+  }))
+  return { we, sets }
+}
+
+/** Vorgaben für eine Übung, die spontan ins Training kommt: aus dem Plan, in dem sie zuletzt vorkam, sonst Standard. */
+async function specForExercise(exercise: Exercise, db: SzaneGymDB): Promise<ExerciseSpec> {
+  const known = await db.planExercises.where('exerciseId').equals(exercise.id).last()
+  if (known) return known
+  return defaultPlanExercise(exercise, db)
+}
+
+/** Startet ein Training für den Tag – läuft schon eins, wird dieses zurückgegeben. */
+export async function startWorkout(planDayId: string, db: SzaneGymDB = defaultDb): Promise<Workout> {
+  const running = await getRunningWorkout(db)
+  if (running) return running
+  const day = await db.planDays.get(planDayId)
+  if (!day) throw new Error('Trainingstag nicht gefunden')
+  const pes = await getDayExercises(planDayId, db)
+
+  const workout: Workout = { id: newId(), planDayId, name: day.name, startedAt: Date.now(), notes: '' }
+  const wes: WorkoutExercise[] = []
+  const sets: WorkoutSet[] = []
+  for (const [i, pe] of pes.entries()) {
+    const built = await buildWorkoutExercise(workout.id, i, pe, pe.id, workout.startedAt, db)
+    wes.push(built.we)
+    sets.push(...built.sets)
+  }
+
+  await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async () => {
+    await db.workouts.add(workout)
+    await db.workoutExercises.bulkAdd(wes)
+    await db.workoutSets.bulkAdd(sets)
+  })
+  return workout
+}
+
+/** Übung spontan ans Ende des laufenden Trainings hängen. */
+export async function addExerciseToWorkout(workoutId: string, exerciseId: string, db: SzaneGymDB = defaultDb): Promise<WorkoutExercise> {
+  const [workout, exercise] = await Promise.all([db.workouts.get(workoutId), db.exercises.get(exerciseId)])
+  if (!workout || !exercise) throw new Error('Training oder Übung nicht gefunden')
+  const existing = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
+  const next = Math.max(-1, ...existing.map((w) => w.orderIndex)) + 1
+  const spec = await specForExercise(exercise, db)
+  const { we, sets } = await buildWorkoutExercise(workoutId, next, { ...spec, exerciseId, supersetGroup: undefined, notes: '' }, undefined, workout.startedAt, db)
+  await db.transaction('rw', [db.workoutExercises, db.workoutSets], async () => {
+    await db.workoutExercises.add(we)
+    await db.workoutSets.bulkAdd(sets)
+  })
+  return we
+}
+
+/** Übung gegen eine andere tauschen – nur solange noch kein Satz erledigt ist. Sätze/Wdh.-Vorgaben bleiben. */
+export async function swapWorkoutExercise(workoutExerciseId: string, newExerciseId: string, db: SzaneGymDB = defaultDb): Promise<WorkoutExercise> {
+  const we = await db.workoutExercises.get(workoutExerciseId)
+  const exercise = await db.exercises.get(newExerciseId)
+  if (!we || !exercise) throw new Error('Übung nicht gefunden')
+  const sets = await getExerciseSets(we.id, db)
+  if (sets.some((s) => s.completedAt)) throw new Error('Es sind schon Sätze erledigt – füge die Übung stattdessen hinzu.')
+  const workout = await db.workouts.get(we.workoutId)
+  const base = await specForExercise(exercise, db)
+  const spec: ExerciseSpec = {
+    ...base,
+    exerciseId: newExerciseId,
+    sets: sets.filter((s) => s.setType === 'working').length || base.sets,
+    repMin: we.repMin ?? base.repMin,
+    repMax: we.repMax ?? base.repMax,
+    restSeconds: we.restSeconds ?? base.restSeconds,
+    supersetGroup: we.supersetGroup,
+    notes: '',
+  }
+  const built = await buildWorkoutExercise(we.workoutId, we.orderIndex, spec, undefined, workout?.startedAt ?? Date.now(), db)
+  const replaced = { ...built.we, id: we.id }
+  await db.transaction('rw', [db.workoutExercises, db.workoutSets], async () => {
+    await db.workoutSets.bulkDelete(sets.map((s) => s.id))
+    await db.workoutExercises.put(replaced)
+    await db.workoutSets.bulkAdd(built.sets.map((s) => ({ ...s, workoutExerciseId: we.id })))
+  })
+  return replaced
+}
+
+/** Übung aus dem laufenden Training entfernen – nur ohne erledigte Sätze. */
+export async function removeWorkoutExercise(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const sets = await getExerciseSets(workoutExerciseId, db)
+  if (sets.some((s) => s.completedAt)) throw new Error('Es sind schon Sätze erledigt.')
+  await db.transaction('rw', [db.workoutExercises, db.workoutSets], async () => {
+    await db.workoutSets.bulkDelete(sets.map((s) => s.id))
+    await db.workoutExercises.delete(workoutExerciseId)
+  })
+}
+
+export interface SetInput {
+  weight?: number
+  reps: number
+  rir?: number
+}
+
+export async function completeSet(setId: string, input: SetInput, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', db.workoutSets, async () => {
+    const set = await db.workoutSets.get(setId)
+    if (!set) return
+    await db.workoutSets.update(setId, {
+      actualWeight: input.weight,
+      actualReps: input.reps,
+      rir: input.rir,
+      // Korrektur eines erledigten Satzes behält den ursprünglichen Zeitpunkt
+      completedAt: set.completedAt ?? Date.now(),
+    })
+    // Gewicht geändert → für die folgenden offenen Sätze übernehmen
+    if (input.weight != null && input.weight !== set.targetWeight) {
+      const later = await db.workoutSets.where('workoutExerciseId').equals(set.workoutExerciseId).toArray()
+      await Promise.all(
+        later
+          .filter((s) => s.orderIndex > set.orderIndex && !s.completedAt)
+          .map((s) => db.workoutSets.update(s.id, { targetWeight: input.weight })),
+      )
+    }
+  })
+}
+
+/** Erledigten Satz wieder öffnen (zum Korrigieren). */
+export async function reopenSet(setId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.workoutSets.update(setId, { completedAt: undefined })
+}
+
+export async function getExerciseSets(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<WorkoutSet[]> {
+  return db.workoutSets.where('workoutExerciseId').equals(workoutExerciseId).sortBy('orderIndex')
+}
+
+export async function addSet(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const sets = await getExerciseSets(workoutExerciseId, db)
+  const last = sets[sets.length - 1]
+  await db.workoutSets.add({
+    id: newId(),
+    workoutExerciseId,
+    orderIndex: (last?.orderIndex ?? -1) + 1,
+    setType: 'working',
+    targetWeight: last?.actualWeight ?? last?.targetWeight,
+    targetReps: last?.targetReps,
+  })
+}
+
+export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const sets = await getExerciseSets(workoutExerciseId, db)
+  const first = sets.find((s) => s.setType === 'working')
+  await db.transaction('rw', db.workoutSets, async () => {
+    await Promise.all(sets.map((s) => db.workoutSets.update(s.id, { orderIndex: s.orderIndex + 1 })))
+    await db.workoutSets.add({
+      id: newId(),
+      workoutExerciseId,
+      orderIndex: 0,
+      setType: 'warmup',
+      targetWeight: first?.targetWeight != null ? Math.round(first.targetWeight * 0.5 * 2) / 2 : undefined,
+      targetReps: 10,
+    })
+  })
+}
+
+export async function removeSet(setId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.workoutSets.delete(setId)
+}
+
+/** Progressionsvorschlag verwerfen: gleiches Gewicht, Wdh. über das Maximum hinaus. */
+export async function dismissSuggestion(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const we = await db.workoutExercises.get(workoutExerciseId)
+  if (!we) return
+  const workout = await db.workouts.get(we.workoutId)
+  const [last] = await exerciseHistory(we.exerciseId, db, { before: workout?.startedAt, limit: 1 })
+  const s = dismissedSuggestion(last?.sets ?? [], paramsFromSnapshot(we, (await getExerciseSets(we.id, db)).length))
+  await applyTargets(we.id, s.weight, s.targetReps, db)
+  await db.workoutExercises.update(we.id, { suggestionAccepted: false })
+}
+
+export async function acceptSuggestion(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const we = await db.workoutExercises.get(workoutExerciseId)
+  if (!we) return
+  await applyTargets(we.id, we.suggestionWeight, we.suggestionReps ?? [], db)
+  await db.workoutExercises.update(we.id, { suggestionAccepted: true })
+}
+
+async function applyTargets(weId: string, weight: number | undefined, reps: number[], db: SzaneGymDB) {
+  const working = (await getExerciseSets(weId, db)).filter((s) => s.setType === 'working' && !s.completedAt)
+  const all = (await getExerciseSets(weId, db)).filter((s) => s.setType === 'working')
+  await Promise.all(
+    working.map((s) => {
+      const idx = all.findIndex((x) => x.id === s.id)
+      return db.workoutSets.update(s.id, {
+        targetWeight: weight,
+        targetReps: reps[idx] ?? reps[reps.length - 1] ?? s.targetReps,
+      })
+    }),
+  )
+}
+
+function paramsFromSnapshot(we: WorkoutExercise, sets: number, trigger: ProgressionParams['trigger'] = 'majority'): ProgressionParams {
+  return {
+    sets,
+    repMin: we.repMin ?? 6,
+    repMax: we.repMax ?? 12,
+    targetRir: we.targetRir ?? 1,
+    weightStep: we.weightStep ?? 2.5,
+    trigger,
+  }
+}
+
+export interface FinishResult {
+  workoutId: string
+  newRecords: number
+}
+
+/**
+ * Training beenden: offene Sätze und Übungen ohne erledigten Satz werden verworfen,
+ * neue Rekorde gespeichert. Ohne einen einzigen erledigten Satz wird das Training gelöscht (→ null).
+ */
+export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultDb): Promise<FinishResult | null> {
+  return db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords], async () => {
+    const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
+    let completed = 0
+    let newRecords = 0
+    for (const we of wes) {
+      const sets = await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()
+      const open = sets.filter((s) => !s.completedAt)
+      await db.workoutSets.bulkDelete(open.map((s) => s.id))
+      const done = sets.filter((s) => s.completedAt)
+      if (done.length === 0) {
+        await db.workoutExercises.delete(we.id)
+        continue
+      }
+      completed += done.length
+      if (await updateRecords(we.exerciseId, done, db)) newRecords++
+    }
+    if (completed === 0) {
+      await db.workoutExercises.where('workoutId').equals(workoutId).delete()
+      await db.workouts.delete(workoutId)
+      return null
+    }
+    await db.workouts.update(workoutId, { endedAt: Date.now() })
+    return { workoutId, newRecords }
+  })
+}
+
+/** Speichert neue Rekorde (geschätztes 1RM, Maximalgewicht). true = mindestens ein neuer Rekord. */
+async function updateRecords(exerciseId: string, sets: WorkoutSet[], db: SzaneGymDB): Promise<boolean> {
+  const working = sets.filter((s) => s.setType === 'working' && s.actualReps && s.actualWeight)
+  if (working.length === 0) return false
+  const existing = await db.personalRecords.where('exerciseId').equals(exerciseId).toArray()
+  const best = (type: 'e1rm' | 'max_weight') => Math.max(0, ...existing.filter((r) => r.type === type).map((r) => r.value))
+  let improved = false
+  const candidates: ['e1rm' | 'max_weight', (s: WorkoutSet) => number][] = [
+    ['e1rm', (s) => e1rm(s.actualWeight!, s.actualReps!)],
+    ['max_weight', (s) => s.actualWeight!],
+  ]
+  for (const [type, value] of candidates) {
+    const top = working.reduce((a, b) => (value(b) > value(a) ? b : a))
+    const v = Math.round(value(top) * 100) / 100
+    // Erstes Training einer Übung zählt nicht als Rekord, wird aber als Basis gespeichert
+    if (v > best(type)) {
+      if (existing.length > 0) improved = true
+      await db.personalRecords.add({ id: newId(), exerciseId, type, value: v, workoutSetId: top.id, achievedAt: top.completedAt ?? Date.now() })
+    }
+  }
+  return improved
+}
+
+/** Rekorde einer Übung aus allen abgeschlossenen Trainings neu aufbauen (nach Bearbeiten/Löschen). */
+export async function rebuildRecords(exerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const wes = await db.workoutExercises.where('exerciseId').equals(exerciseId).toArray()
+  const workouts = await db.workouts.bulkGet([...new Set(wes.map((we) => we.workoutId))])
+  const ended = new Map(workouts.filter((w): w is Workout => !!w?.endedAt).map((w) => [w.id, w]))
+  const ordered = wes.filter((we) => ended.has(we.workoutId)).sort((x, y) => ended.get(x.workoutId)!.startedAt - ended.get(y.workoutId)!.startedAt)
+
+  const best = { e1rm: 0, max_weight: 0 }
+  const records: PersonalRecord[] = []
+  for (const we of ordered) {
+    const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()).filter(
+      (x) => x.completedAt && x.setType === 'working' && x.actualReps && x.actualWeight,
+    )
+    if (sets.length === 0) continue
+    const candidates: ['e1rm' | 'max_weight', (x: WorkoutSet) => number][] = [
+      ['e1rm', (x) => e1rm(x.actualWeight!, x.actualReps!)],
+      ['max_weight', (x) => x.actualWeight!],
+    ]
+    for (const [type, value] of candidates) {
+      const top = sets.reduce((p, q) => (value(q) > value(p) ? q : p))
+      const v = Math.round(value(top) * 100) / 100
+      if (v > best[type]) {
+        best[type] = v
+        records.push({ id: newId(), exerciseId, type, value: v, workoutSetId: top.id, achievedAt: top.completedAt ?? Date.now() })
+      }
+    }
+  }
+  await db.transaction('rw', db.personalRecords, async () => {
+    await db.personalRecords.where('exerciseId').equals(exerciseId).delete()
+    await db.personalRecords.bulkAdd(records)
+  })
+}
+
+/** Satz eines abgeschlossenen Trainings korrigieren. */
+export async function updateFinishedSet(setId: string, input: SetInput, db: SzaneGymDB = defaultDb): Promise<void> {
+  const set = await db.workoutSets.get(setId)
+  if (!set) return
+  await db.workoutSets.update(setId, { actualWeight: input.weight, actualReps: input.reps, rir: input.rir })
+  const we = await db.workoutExercises.get(set.workoutExerciseId)
+  if (we) await rebuildRecords(we.exerciseId, db)
+}
+
+/** Satz aus einem abgeschlossenen Training löschen. Bleibt nichts übrig, verschwindet auch die Übung bzw. das Training. */
+export async function deleteFinishedSet(setId: string, db: SzaneGymDB = defaultDb): Promise<{ workoutDeleted: boolean }> {
+  const set = await db.workoutSets.get(setId)
+  if (!set) return { workoutDeleted: false }
+  const we = await db.workoutExercises.get(set.workoutExerciseId)
+  await db.workoutSets.delete(setId)
+  if (!we) return { workoutDeleted: false }
+  let workoutDeleted = false
+  const left = await db.workoutSets.where('workoutExerciseId').equals(we.id).count()
+  if (left === 0) {
+    await db.workoutExercises.delete(we.id)
+    if ((await db.workoutExercises.where('workoutId').equals(we.workoutId).count()) === 0) {
+      await db.workouts.delete(we.workoutId)
+      workoutDeleted = true
+    }
+  }
+  await rebuildRecords(we.exerciseId, db)
+  return { workoutDeleted }
+}
+
+export interface NextSuggestion {
+  workoutExerciseId: string
+  exerciseId: string
+  name: string
+  suggestion: Suggestion
+}
+
+/**
+ * „Fürs nächste Mal“ für jede Übung eines abgeschlossenen Trainings – aber nur, wenn dieses Training
+ * das jüngste dieser Übung ist (sonst wäre der Vorschlag veraltet).
+ */
+export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaultDb): Promise<NextSuggestion[]> {
+  const wes = await db.workoutExercises.where('workoutId').equals(workoutId).sortBy('orderIndex')
+  const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
+  const result: NextSuggestion[] = []
+  for (const [i, we] of wes.entries()) {
+    const sessions = await exerciseHistory(we.exerciseId, db, { limit: 2 })
+    if (sessions[0]?.workout.id !== workoutId) continue
+    const pe = we.planExerciseId ? await db.planExercises.get(we.planExerciseId) : undefined
+    const doneCount = sessions[0].sets.length
+    const suggestion = suggestNext(
+      sessions[0].sets,
+      sessions[1]?.sets ?? [],
+      paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
+    )
+    result.push({ workoutExerciseId: we.id, exerciseId: we.exerciseId, name: exs[i]?.name ?? '?', suggestion })
+  }
+  return result
+}
+
+/** Training komplett verwerfen bzw. löschen. */
+export async function discardWorkout(workoutId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  const affected = new Set<string>()
+  await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords], async () => {
+    const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
+    wes.forEach((we) => affected.add(we.exerciseId))
+    const weIds = wes.map((we) => we.id)
+    const setIds = (await db.workoutSets.where('workoutExerciseId').anyOf(weIds).primaryKeys()) as string[]
+    await db.personalRecords.filter((r) => setIds.includes(r.workoutSetId)).delete()
+    await db.workoutSets.bulkDelete(setIds)
+    await db.workoutExercises.bulkDelete(weIds)
+    await db.workouts.delete(workoutId)
+  })
+  // Gelöschte Bestwerte können frühere Trainings wieder zum Rekordhalter machen
+  for (const id of affected) await rebuildRecords(id, db)
+}

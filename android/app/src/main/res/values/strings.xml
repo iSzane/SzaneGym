@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SzaneGym</string>
+    <string name="title_activity_main">SzaneGym</string>
+    <string name="package_name">de.szanegym.app</string>
+    <string name="custom_url_scheme">de.szanegym.app</string>
+</resources>
