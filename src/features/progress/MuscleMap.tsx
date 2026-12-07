@@ -5,6 +5,7 @@ import { muscleMapStatus, rollingMuscleVolume, type MuscleMapStatus } from '@/db
 import type { Muscle } from '@/db/types'
 import { formatNumber } from '@/lib/format'
 import { MUSCLE_LABELS } from '@/lib/labels'
+import { MuscleRecommendations } from './MuscleRecommendations'
 import { BACK_HALF, FRONT_HALF, type BodyPath } from './muscleMapPaths'
 
 /** Farben je Status: fill = Fläche/Balken, text = gut lesbar auf dunklem Grund */
@@ -174,11 +175,13 @@ export function MuscleMap() {
           </div>
         )}
       </Collapsible>
+
+      <MuscleRecommendations />
     </>
   )
 }
 
-function Collapsible({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
+export function Collapsible({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <section aria-label={title} className="rounded-[20px] bg-surface px-3.5 py-2">
       <h2>

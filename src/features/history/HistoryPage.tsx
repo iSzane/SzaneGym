@@ -35,7 +35,7 @@ export function groupByMonth(summaries: WorkoutSummary[]): MonthGroup[] {
 /** Historie: alle abgeschlossenen Einheiten, nach Monaten auf- und zuklappbar. Antippen öffnet die Einheit. */
 export function HistoryPage() {
   const summaries = useLiveQuery(() => workoutSummaries(), [])
-  // Standard: die zwei jüngsten Monate offen – danach gilt, was der Nutzer ein-/ausgeklappt hat
+  // Standard: alle Monate zugeklappt – danach gilt, was der Nutzer ein-/ausgeklappt hat
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const [deleting, setDeleting] = useState<WorkoutSummary | null>(null)
 
@@ -52,8 +52,8 @@ export function HistoryPage() {
           </section>
         )}
 
-        {months.map((m, i) => {
-          const open = toggled[m.key] ?? i < 2
+        {months.map((m) => {
+          const open = toggled[m.key] ?? false
           return (
             <section key={m.key} aria-label={m.label} className="overflow-hidden rounded-2xl bg-surface">
               <h2>
