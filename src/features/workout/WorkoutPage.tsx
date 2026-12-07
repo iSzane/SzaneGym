@@ -1,5 +1,25 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Check, ChevronDown, Dumbbell, Flame, History, Layers, Minus, MoreVertical, NotebookPen, Plus, Repeat, SkipForward, Timer, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  CircleCheck,
+  Dumbbell,
+  Flame,
+  History,
+  Layers,
+  Minus,
+  MoreVertical,
+  NotebookPen,
+  Plus,
+  Repeat,
+  SkipForward,
+  Target,
+  Timer,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
@@ -12,6 +32,7 @@ import {
   addSet,
   addWarmupSet,
   completeSet,
+  reopenSet,
   discardWorkout,
   dismissSuggestion,
   exerciseHistory,
@@ -22,7 +43,10 @@ import {
   removeSet,
   removeWorkoutExercise,
   setExerciseNote,
+  reorderWorkoutExercises,
+  setExerciseSkipped,
 } from '@/db/workouts'
+import { LongPressSortable, type DragProps } from '@/components/ui/LongPressSortable'
 import { StarRating, RATING_LABELS } from '@/components/ui/StarRating'
 import type { PerformedSet } from '@/domain/progression'
 import { displayStep, displayToKg, formatLoad, formatNumber, formatSigned, formatRepRange, formatRest, kgToDisplay } from '@/lib/format'
@@ -88,8 +112,12 @@ export function WorkoutPage() {
   const settings = useSettings()
   const now = useNow(1000)
   const location = useLocation()
-  // Nach dem Hinzufügen/Tauschen springt die Seite direkt zur betroffenen Übung
-  const [currentId, setCurrentId] = useState<string | null>(() => (location.state as { focus?: string } | null)?.focus ?? null)
+  // Aufgeklappte Übungen (null = nur die erste offene); nach dem Hinzufügen/Tauschen ist die betroffene Übung offen
+  const [openIds, setOpenIds] = useState<string[] | null>(() => {
+    const focus = (location.state as { focus?: string } | null)?.focus
+    return focus ? [focus] : null
+  })
+  const [dragging, setDragging] = useState(false)
   const [finishOpen, setFinishOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [rating, setRating] = useState<number | undefined>()
@@ -105,7 +133,9 @@ export function WorkoutPage() {
     const rows: Row[] = await Promise.all(
       wes.map(async (we, i) => {
         const kind = loadKind(exs[i])
-        const sessions = await exerciseHistory(we.exerciseId, db, { before: workout.startedAt })
+        const sessions = await exerciseHistory(we.exerciseId, db, {
+          before: workout.startedAt,
+        })
         const all = sessions.flatMap((x) => x.sets)
         const loads = all.map((p) => effectiveLoad(kind, p.weight, bodyweight))
         return {
@@ -115,7 +145,12 @@ export function WorkoutPage() {
           last: sessions[0]?.sets ?? [],
           kind,
           lastNote: await lastExerciseNote(we.exerciseId, workout.startedAt),
-          prior: all.length ? { e1rm: Math.max(...all.map((p, k) => e1rm(loads[k]!, p.reps))), load: Math.max(...loads) } : null,
+          prior: all.length
+            ? {
+                e1rm: Math.max(...all.map((p, k) => e1rm(loads[k]!, p.reps))),
+                load: Math.max(...loads),
+              }
+            : null,
         }
       }),
     )
@@ -132,8 +167,15 @@ export function WorkoutPage() {
   const { workout, rows, bodyweight } = data
   const unit = settings?.unit ?? 'kg'
   const isDone = (r: Row) => r.sets.length > 0 && r.sets.every((s) => s.completedAt)
-  const firstOpen = rows.find((r) => !isDone(r))
-  const current = rows.find((r) => r.we.id === currentId) ?? firstOpen ?? rows[rows.length - 1]
+  const isSkipped = (r: Row) => !!r.we.skipped && !r.sets.some((s) => s.completedAt)
+  const firstOpen = rows.find((r) => !isDone(r) && !isSkipped(r))
+  const skippedCount = rows.filter(isSkipped).length
+  const openList = openIds ?? [(firstOpen ?? rows[rows.length - 1])?.we.id ?? '']
+  const toggleOpen = (id: string) => {
+    // Wer eine übersprungene Übung aufklappt, will sie doch machen
+    if (!openList.includes(id) && rows.find((r) => r.we.id === id)?.we.skipped) void setExerciseSkipped(id, false)
+    setOpenIds(openList.includes(id) ? openList.filter((x) => x !== id) : [...openList, id])
+  }
   const volume = rows.reduce(
     (a, r) =>
       a +
@@ -149,20 +191,27 @@ export function WorkoutPage() {
 
   const onExerciseFinished = (id: string) => {
     const idx = rows.findIndex((r) => r.we.id === id)
-    const next = [...rows.slice(idx + 1), ...rows.slice(0, idx)].find((r) => !isDone(r) && r.we.id !== id)
-    if (next) setCurrentId(next.we.id)
+    const next = [...rows.slice(idx + 1), ...rows.slice(0, idx)].find((r) => !isDone(r) && !isSkipped(r) && r.we.id !== id)
+    // Fertige Übung klappt zu, die nächste offene klappt auf
+    setOpenIds([...openList.filter((x) => x !== id), ...(next ? [next.we.id] : [])])
     return !!next
   }
 
   const finish = async () => {
-    const res = await finishWorkout(workout.id, db, { rating, notes: workoutNote })
+    const res = await finishWorkout(workout.id, db, {
+      rating,
+      notes: workoutNote,
+    })
     stopRest()
     if (!res) {
       toast('Kein Satz erledigt – Training verworfen')
       navigate('/', { replace: true })
       return
     }
-    navigate(`/history/${res.workoutId}`, { replace: true, state: { justFinished: true, newRecords: res.newRecords } })
+    navigate(`/history/${res.workoutId}`, {
+      replace: true,
+      state: { justFinished: true, newRecords: res.newRecords },
+    })
   }
 
   return (
@@ -178,20 +227,20 @@ export function WorkoutPage() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[17px] font-extrabold">{workout.name}</h1>
-            <p className="text-xs text-muted">
-              {formatNumber(Math.round(kgToDisplay(volume, unit)))} {unit} bewegt
-            </p>
           </div>
-          <button onClick={() => setFinishOpen(true)} className="h-10 rounded-xl border border-accent px-4 text-sm font-bold text-accent">
-            Beenden
+          <button
+            onClick={() => navigate('/workout/add')}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-accent px-3.5 text-sm font-bold text-accent active:bg-accent/10"
+          >
+            <Plus className="size-4" /> Übung
           </button>
         </div>
         <div className="mt-2.5 flex items-center gap-2.5">
           <div className="flex h-1.5 flex-1 gap-[3px]">
             {rows.map((r) => {
               const done = r.sets.filter((s) => s.completedAt).length
-              const cls = isDone(r) ? 'bg-accent' : done > 0 ? 'bg-accent/45' : 'bg-surface-2'
-              return <span key={r.we.id} className={`flex-1 rounded-full ${cls} ${r === current ? 'ring-1 ring-text/40' : ''}`} />
+              const cls = isDone(r) ? 'bg-accent' : done > 0 ? 'bg-accent/45' : isSkipped(r) ? 'bg-warn/50' : 'bg-surface-2'
+              return <span key={r.we.id} className={`flex-1 rounded-full ${cls} ${openList.includes(r.we.id) ? 'ring-1 ring-text/40' : ''}`} />
             })}
           </div>
           <span className="text-xs font-semibold text-muted">
@@ -201,7 +250,7 @@ export function WorkoutPage() {
       </header>
 
       <div className="flex-1 space-y-3 px-4 pb-32">
-        <section aria-label="Zeit" className="grid grid-cols-2 divide-x divide-border rounded-2xl bg-surface py-3 text-center">
+        <section aria-label="Zeit" className="grid grid-cols-3 divide-x divide-border rounded-2xl bg-surface py-3 text-center">
           <div>
             <div className="text-[10px] font-bold tracking-wider text-muted">UHRZEIT</div>
             <div className="mt-0.5 text-lg font-bold">{formatClock(now)} Uhr</div>
@@ -210,99 +259,66 @@ export function WorkoutPage() {
             <div className="text-[10px] font-bold tracking-wider text-muted">TRAININGSZEIT</div>
             <div className="mt-0.5 text-lg font-bold">{formatElapsed(now - workout.startedAt, true)}</div>
           </div>
+          <div>
+            <div className="text-[10px] font-bold tracking-wider text-muted">BEWEGT</div>
+            <div className="mt-0.5 flex items-center justify-center gap-1 text-lg font-bold">
+              <Dumbbell className="size-4 text-success" aria-hidden="true" />
+              {formatNumber(Math.round(kgToDisplay(volume, unit)))} {unit}
+            </div>
+          </div>
         </section>
 
-        <div className="flex justify-end">
-          <button onClick={() => navigate('/workout/add')} className="flex h-11 items-center gap-2 rounded-xl bg-surface px-4 text-sm font-semibold text-accent active:bg-surface-2">
-            <Plus className="size-4" /> Übung hinzufügen
+        <LongPressSortable
+          items={rows.map((r) => ({ id: r.we.id, row: r }))}
+          onReorder={(ids) => void reorderWorkoutExercises(ids)}
+          onDraggingChange={setDragging}
+          className="space-y-2"
+          renderItem={({ row: r }, drag) =>
+            !dragging && openList.includes(r.we.id) ? (
+              <ExerciseCard
+                key={r.we.id}
+                row={r}
+                bodyweight={bodyweight}
+                settings={settings}
+                drag={drag}
+                onCollapse={() => toggleOpen(r.we.id)}
+                onExerciseFinished={() => onExerciseFinished(r.we.id)}
+                onSkip={() => {
+                  void setExerciseSkipped(r.we.id, true)
+                  // Letzte offene Übung übersprungen → direkt fragen, ob das Training beendet werden soll
+                  if (!onExerciseFinished(r.we.id)) setFinishOpen(true)
+                }}
+              />
+            ) : (
+              <CollapsedRow
+                row={r}
+                index={rows.indexOf(r)}
+                done={isDone(r)}
+                skipped={isSkipped(r)}
+                bodyweight={bodyweight}
+                unit={unit}
+                drag={drag}
+                onOpen={() => toggleOpen(r.we.id)}
+              />
+            )
+          }
+        />
+
+        <div className="flex justify-center pt-3">
+          <button onClick={() => setFinishOpen(true)} className="h-12 rounded-xl border border-accent px-8 text-base font-bold text-accent active:bg-accent/10">
+            Training beenden
           </button>
         </div>
-
-        {current && (
-          <ExerciseCard
-            key={current.we.id}
-            row={current}
-            bodyweight={bodyweight}
-            settings={settings}
-            onExerciseFinished={() => onExerciseFinished(current.we.id)}
-            onSkip={() => {
-              // Letzte offene Übung übersprungen → direkt fragen, ob das Training beendet werden soll
-              if (!onExerciseFinished(current.we.id)) setFinishOpen(true)
-            }}
-          />
-        )}
-
-        {rows.length > 1 && (
-          <section className="space-y-1.5">
-            <h3 className="mx-1 mb-1 text-xs font-semibold text-muted">Übungen</h3>
-            {rows.map((r, i) => {
-              if (r === current) return null
-              const t = exerciseTrend(r, bodyweight)
-              const hasPr = prSetIds(r, bodyweight).size > 0
-              const doneSets = r.sets.filter((x) => x.setType === 'working' && x.completedAt)
-              const name = r.exercise?.name ?? '?'
-              const badge = (
-                <span
-                  className={`flex size-[22px] shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold ${isDone(r) ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-muted'}`}
-                >
-                  {isDone(r) ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
-                </span>
-              )
-              // Noch nichts erledigt: nur der Name
-              if (doneSets.length === 0) {
-                return (
-                  <button key={r.we.id} onClick={() => setCurrentId(r.we.id)} className="flex w-full items-center gap-2.5 rounded-xl bg-surface px-3 py-2.5 text-left active:bg-surface-2">
-                    {badge}
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
-                  </button>
-                )
-              }
-              const vol = r.kind === 'time' ? 0 : doneSets.reduce((a, x) => a + setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bodyweight), 0)
-              const better = t ? t.now > t.before : undefined
-              const changed = !!t && Math.abs(t.now - t.before) >= 0.005
-              const tone = !changed ? 'text-muted' : better ? 'text-success' : 'text-danger'
-              return (
-                <button key={r.we.id} onClick={() => setCurrentId(r.we.id)} className="w-full space-y-2.5 rounded-xl bg-surface px-3 py-2.5 text-left active:bg-surface-2">
-                  <span className="flex items-center gap-2.5">
-                    {badge}
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
-                    {hasPr && <PrBadge />}
-                  </span>
-                  <span className="grid grid-cols-3 gap-2 text-xs">
-                    <span className={`flex items-center gap-1.5 font-bold ${tone}`}>
-                      {changed ? <Trend now={t!.now} before={t!.before} className="size-4" /> : <Minus className="size-4" />}
-                      {t ? (
-                        <span className="flex flex-col leading-tight">
-                          <span>{changed ? formatDelta(t.pct) : '±0 %'}</span>
-                          {changed && <span className="text-[10px] font-semibold opacity-80">{formatTrendAbs(t.now - t.before, r.kind, bodyweight != null, unit)}</span>}
-                        </span>
-                      ) : (
-                        <span>neu</span>
-                      )}
-                    </span>
-                    <span className="flex items-center justify-center gap-1.5 font-bold text-accent">
-                      <Dumbbell className="size-4" />
-                      {r.kind === 'time' ? '–' : `${formatNumber(Math.round(kgToDisplay(vol, unit)))} ${unit}`}
-                    </span>
-                    <span className="flex items-center justify-end gap-1.5 font-bold text-muted">
-                      <Layers className="size-4" />
-                      {doneSets.length}/{r.sets.filter((x) => x.setType === 'working').length} Sätze
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </section>
-        )}
       </div>
 
-      <RestBar />
+      {settings?.showRestTimer && <RestBar />}
 
       <Sheet open={finishOpen} onClose={() => setFinishOpen(false)} title="Training beenden?">
         <p className="mb-5 text-muted">
           {openSets > 0
             ? `Noch ${openSets} ${openSets === 1 ? 'offener Satz' : 'offene Sätze'} – ${openSets === 1 ? 'er wird' : 'sie werden'} nicht gespeichert.`
             : 'Alle Sätze erledigt. Stark! 💪'}
+          {skippedCount > 0 && ` ${skippedCount} ${skippedCount === 1 ? 'Übung wurde' : 'Übungen wurden'} übersprungen.`}
         </p>
         <div className="mb-4 rounded-2xl bg-surface-2 p-3">
           <p className="text-sm font-semibold">Wie war das Training?</p>
@@ -349,16 +365,99 @@ export function WorkoutPage() {
   )
 }
 
+function CollapsedRow({
+  row: r,
+  index,
+  done,
+  skipped,
+  bodyweight,
+  unit,
+  drag,
+  onOpen,
+}: {
+  row: Row
+  index: number
+  done: boolean
+  skipped: boolean
+  bodyweight: number | undefined
+  unit: Settings['unit']
+  drag: DragProps
+  onOpen: () => void
+}) {
+  const t = exerciseTrend(r, bodyweight)
+  const hasPr = prSetIds(r, bodyweight).size > 0
+  const doneSets = r.sets.filter((x) => x.setType === 'working' && x.completedAt)
+  const name = r.exercise?.name ?? '?'
+  const badge = (
+    <span
+      className={`flex size-[22px] shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold ${done ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-muted'}`}
+    >
+      {done ? <Check className="size-3.5" strokeWidth={3} /> : skipped ? <SkipForward className="size-3.5" /> : index + 1}
+    </span>
+  )
+  const chevron = <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
+  // Noch nichts erledigt: nur der Name
+  if (doneSets.length === 0) {
+    return (
+      <button {...drag} onClick={onOpen} className="flex w-full items-center gap-2.5 rounded-xl bg-surface px-3 py-2.5 text-left active:bg-surface-2">
+        {badge}
+        <span className={`min-w-0 flex-1 truncate text-sm font-semibold ${skipped ? 'text-muted' : ''}`}>{name}</span>
+        {skipped && <span className="shrink-0 text-xs font-semibold text-warn">Übersprungen</span>}
+        {chevron}
+      </button>
+    )
+  }
+  const vol = r.kind === 'time' ? 0 : doneSets.reduce((a, x) => a + setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bodyweight), 0)
+  const better = t ? t.now > t.before : undefined
+  const changed = !!t && Math.abs(t.now - t.before) >= 0.005
+  const tone = !changed ? 'text-muted' : better ? 'text-success' : 'text-danger'
+  return (
+    <button {...drag} onClick={onOpen} className="w-full space-y-2.5 rounded-xl bg-surface px-3 py-2.5 text-left active:bg-surface-2">
+      <span className="flex items-center gap-2.5">
+        {badge}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
+        {hasPr && <PrBadge />}
+        {chevron}
+      </span>
+      <span className="grid grid-cols-3 gap-2 text-xs">
+        <span className={`flex items-center gap-1.5 font-bold ${tone}`}>
+          {changed ? <Trend now={t!.now} before={t!.before} className="size-4" /> : <Minus className="size-4" />}
+          {t ? (
+            <span className="flex flex-col leading-tight">
+              <span>{changed ? formatDelta(t.pct) : '±0 %'}</span>
+              {changed && <span className="text-[10px] font-semibold opacity-80">{formatTrendAbs(t.now - t.before, r.kind, bodyweight != null, unit)}</span>}
+            </span>
+          ) : (
+            <span>neu</span>
+          )}
+        </span>
+        <span className="flex items-center justify-center gap-1.5 font-bold text-accent">
+          <Dumbbell className="size-4" />
+          {r.kind === 'time' ? '–' : `${formatNumber(Math.round(kgToDisplay(vol, unit)))} ${unit}`}
+        </span>
+        <span className="flex items-center justify-end gap-1.5 font-bold text-muted">
+          <Layers className="size-4" />
+          {doneSets.length}/{r.sets.filter((x) => x.setType === 'working').length} Sätze
+        </span>
+      </span>
+    </button>
+  )
+}
+
 function ExerciseCard({
   row,
   bodyweight,
   settings,
+  drag,
+  onCollapse,
   onExerciseFinished,
   onSkip,
 }: {
   row: Row
   bodyweight: number | undefined
   settings: Settings | undefined
+  drag: DragProps
+  onCollapse: () => void
   onExerciseFinished: () => void
   onSkip: () => void
 }) {
@@ -373,7 +472,7 @@ function ExerciseCard({
   const navigate = useNavigate()
   const untouched = sets.every((s) => !s.completedAt)
   const active = sets.find((s) => s.id === selectedId) ?? sets.find((s) => !s.completedAt)
-  const w = (kg: number | undefined) => formatLoad(kind, kg, unit, true)
+  const w = (kg: number | undefined) => formatLoad(kind, kg, unit)
   let workingNo = 0
 
   const trend = exerciseTrend(row, bodyweight)
@@ -381,6 +480,21 @@ function ExerciseCard({
   const lastText = last.length ? formatLastSets(last, unit, kind) : null
   const showBanner = we.suggestionType === 'weight_up' || we.suggestionType === 'weight_down'
   const up = we.suggestionType === 'weight_up'
+  // Hinweis in der blauen Leiste, wenn es keinen Gewichtsvorschlag gibt
+  const repsHint = kind === 'time' ? 'Zeit steigern' : 'Wdh. steigern'
+  const barText = showBanner
+    ? null
+    : !lastText
+      ? we.estimatedStart
+        ? 'Startgewicht geschätzt – taste dich heran'
+        : kind === 'weight'
+          ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran'
+          : 'Erstes Mal – schau, was geht'
+      : we.suggestionType === 'reps_up'
+        ? repsHint
+        : we.suggestionType === 'hold'
+          ? 'Gewicht halten'
+          : null
   // Bei Körpergewicht heißt „Gewicht erhöhen“ je nach Vorzeichen: weniger Unterstützung bzw. mehr Zusatzgewicht
   const changeText =
     kind === 'bodyweight'
@@ -393,6 +507,21 @@ function ExerciseCard({
           : 'Weniger Zusatzgewicht'
       : `Gewicht ${up ? 'erhöhen' : 'senken'}`
 
+  // Aktuelle Eingabe des geöffneten Satzes – das Häkchen in der Zeile übernimmt sie
+  const valuesRef = useRef<{ weight: number | undefined; reps: number; rir: number | undefined }>({ weight: undefined, reps: 0, rir: undefined })
+  const toggleSet = (s: WorkoutSet) => {
+    if (s.completedAt) {
+      // Häkchen entfernen: Satz wird wieder bearbeitbar
+      void reopenSet(s.id)
+      setSelectedId(s.id)
+    } else if (s === active) {
+      const v = valuesRef.current
+      void onComplete(s, v.weight, v.reps, v.rir)
+    } else {
+      void onComplete(s, kind === 'time' ? undefined : s.targetWeight, s.targetReps ?? 0, undefined)
+    }
+  }
+
   const onComplete = async (set: WorkoutSet, weight: number | undefined, reps: number, rir: number | undefined) => {
     const wasDone = !!set.completedAt
     await completeSet(set.id, { weight, reps, rir })
@@ -400,40 +529,64 @@ function ExerciseCard({
     // Nur korrigiert: keine neue Pause, nicht zur nächsten Übung springen
     if (wasDone) return
     const remaining = sets.filter((s) => !s.completedAt && s.id !== set.id)
-    startRest(set.setType === 'warmup' ? 60 : (we.restSeconds ?? 120))
+    if (settings?.showRestTimer) startRest(set.setType === 'warmup' ? 60 : (we.restSeconds ?? 120))
     if (remaining.length === 0) onExerciseFinished()
   }
 
   return (
     <section className="space-y-2.5 rounded-[20px] bg-surface p-3.5">
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-[19px] leading-tight font-extrabold tracking-tight">
-            {exercise?.name ?? 'Übung'}
-            {trend && Math.abs(trend.now - trend.before) >= 0.005 && (
-              <span className={`flex shrink-0 items-center gap-0.5 text-xs font-bold ${trend.now > trend.before ? 'text-success' : 'text-danger'}`}>
-                <Trend now={trend.now} before={trend.before} className="size-4" />
-                {formatDelta(trend.pct)}
-              </span>
-            )}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            {exercise ? `${MUSCLE_LABELS[exercise.primaryMuscle]} · ${EQUIPMENT_LABELS[exercise.equipment]} · ` : ''}
-            {formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)}
-            {kind === 'time' ? '' : ' Wdh.'} · Pause {formatRest(we.restSeconds ?? 120)}
-          </p>
+        <div className="min-w-0 flex-1" {...drag}>
+          {/* Tipp auf Titel/Untertitel klappt die Übung zu */}
+          <div
+            onClick={onCollapse}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === 'Enter' && onCollapse()}
+            aria-label="Übung zuklappen"
+            className="cursor-pointer"
+          >
+            <h2 className="flex items-center gap-2 text-[19px] leading-tight font-extrabold tracking-tight">
+              {exercise?.name ?? 'Übung'}
+              {trend && Math.abs(trend.now - trend.before) >= 0.005 && (
+                <span className={`flex shrink-0 items-center gap-0.5 text-xs font-bold ${trend.now > trend.before ? 'text-success' : 'text-danger'}`}>
+                  <Trend now={trend.now} before={trend.before} className="size-4" />
+                  {formatDelta(trend.pct)}
+                </span>
+              )}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              {exercise ? `${MUSCLE_LABELS[exercise.primaryMuscle]} · ${EQUIPMENT_LABELS[exercise.equipment]} · ` : ''}
+              {formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)}
+              {kind === 'time' ? '' : ' Wdh.'}
+            </p>
+          </div>
           {we.notes && <p className="mt-1 text-xs text-text/80">📝 {we.notes}</p>}
           {we.note ? (
-            <button onClick={() => { setNoteDraft(we.note ?? ''); setNoteOpen(true) }} className="mt-1 block w-full text-left text-xs text-warn">
+            <button
+              onClick={() => {
+                setNoteDraft(we.note ?? '')
+                setNoteOpen(true)
+              }}
+              className="mt-1 block w-full text-left text-xs text-warn"
+            >
               ✏️ {we.note}
             </button>
           ) : (
             row.lastNote && (
               <button
-                onClick={() => { setNoteDraft(''); setNoteOpen(true) }}
+                onClick={() => {
+                  setNoteDraft('')
+                  setNoteOpen(true)
+                }}
                 className="mt-1 block w-full text-left text-xs text-muted"
               >
-                Letzte Notiz ({new Date(row.lastNote.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}): {row.lastNote.note}
+                Letzte Notiz (
+                {new Date(row.lastNote.at).toLocaleDateString('de-DE', {
+                  day: 'numeric',
+                  month: 'short',
+                })}
+                ): {row.lastNote.note}
               </button>
             )
           )}
@@ -446,7 +599,11 @@ function ExerciseCard({
         >
           <History className="size-[18px]" />
         </button>
-        <button onClick={() => setMenuOpen(true)} className="flex size-9 items-center justify-center rounded-lg bg-surface-2 text-muted" aria-label="Übungsmenü">
+        <button
+          onClick={() => setMenuOpen(true)}
+          className="flex size-9 items-center justify-center rounded-lg bg-surface-2 text-muted"
+          aria-label="Übungsmenü"
+        >
           <MoreVertical className="size-[18px]" />
         </button>
       </div>
@@ -458,62 +615,65 @@ function ExerciseCard({
         </div>
       )}
 
-      {showBanner ? (
-        <div
-          className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 ${up ? 'border-suggest/35 bg-suggest/12' : 'border-warn/35 bg-warn/12'}`}
-        >
-          {up ? <ArrowUp className="size-5 shrink-0 text-suggest" strokeWidth={2.5} /> : <ArrowDown className="size-5 shrink-0 text-warn" strokeWidth={2.5} />}
+      {(showBanner || barText) && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-suggest/35 bg-suggest/12 px-3 py-2">
+          {we.suggestionType === 'weight_down' ? (
+            <ArrowDown className="size-5 shrink-0 text-suggest" strokeWidth={2.5} />
+          ) : we.suggestionType === 'hold' ? (
+            <Minus className="size-5 shrink-0 text-suggest" strokeWidth={2.5} />
+          ) : we.suggestionType ? (
+            <ArrowUp className="size-5 shrink-0 text-suggest" strokeWidth={2.5} />
+          ) : (
+            <Target className="size-5 shrink-0 text-suggest" strokeWidth={2.5} />
+          )}
           <div className="min-w-0 flex-1">
-            <div className={`text-sm font-bold ${up ? 'text-blue-300' : 'text-orange-300'}`}>
-              {we.suggestionAccepted === false
-                ? `Bei ${formatLoad(kind, we.previousWeight, unit)} bleiben`
-                : `${changeText}: ${formatLoad(kind, we.suggestionWeight, unit)}`}
+            <div className="text-sm font-bold text-blue-300">
+              {showBanner
+                ? we.suggestionAccepted === false
+                  ? `Bei ${formatLoad(kind, we.previousWeight, unit)} bleiben`
+                  : `${changeText}: ${formatLoad(kind, we.suggestionWeight, unit)}`
+                : barText}
             </div>
-            <div className="truncate text-[11px] text-muted">
-              {lastText ? `Letztes Mal ${lastText}` : ''}
-              {!up && ' · Technik/Erholung prüfen'}
-            </div>
+            {we.suggestionType === 'weight_down' && <div className="truncate text-[11px] text-muted">Technik/Erholung prüfen</div>}
           </div>
-          {we.suggestionType && <SuggestionInfo name={exercise?.name ?? 'Übung'} type={we.suggestionType} reason={we.suggestionReason} kind={kind} unit={unit} next={we.suggestionWeight} />}
-          {we.suggestionAccepted === false ? (
-            <button onClick={() => void acceptSuggestion(we.id)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold text-bg ${up ? 'bg-suggest' : 'bg-warn'}`}>
-              Übernehmen
-            </button>
-          ) : (
-            <button onClick={() => void dismissSuggestion(we.id)} className="flex size-8 items-center justify-center rounded-lg text-muted" aria-label="Vorschlag verwerfen">
-              <X className="size-4" />
-            </button>
+          {we.suggestionType && (lastText || showBanner) && (
+            <SuggestionInfo
+              name={exercise?.name ?? 'Übung'}
+              type={we.suggestionType}
+              reason={we.suggestionReason}
+              kind={kind}
+              unit={unit}
+              next={showBanner ? we.suggestionWeight : undefined}
+            />
           )}
+          {showBanner &&
+            (we.suggestionAccepted === false ? (
+              <button onClick={() => void acceptSuggestion(we.id)} className="rounded-lg bg-suggest px-2.5 py-1.5 text-xs font-bold text-bg">
+                Übernehmen
+              </button>
+            ) : (
+              <button
+                onClick={() => void dismissSuggestion(we.id)}
+                className="flex size-8 items-center justify-center rounded-lg text-muted"
+                aria-label="Vorschlag verwerfen"
+              >
+                <X className="size-4" />
+              </button>
+            ))}
         </div>
-      ) : (
-        <p className="flex items-center gap-1.5 px-0.5 text-xs text-muted">
-          {we.suggestionType === 'reps_up' && <ArrowUp className="size-3.5 text-suggest" strokeWidth={2.5} />}
-          {lastText ? (
-            <>
-              {we.suggestionType === 'reps_up' && <span className="font-semibold text-suggest">{kind === 'time' ? 'Zeit steigern' : 'Wdh. steigern'}</span>}
-              {we.suggestionType === 'reps_up' && ' · '}
-              Letztes Mal {lastText}
-            </>
-          ) : (
-            we.estimatedStart
-              ? 'Erstes Mal – Startgewicht aus ähnlichen Übungen geschätzt. Taste dich heran.'
-              : kind === 'weight'
-                ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran.'
-                : 'Erstes Mal – schau, was geht.'
-          )}
-          {we.suggestionType && (
-            <span className="ml-auto">
-              <SuggestionInfo name={exercise?.name ?? 'Übung'} type={we.suggestionType} reason={we.suggestionReason} kind={kind} unit={unit} />
-            </span>
-          )}
-        </p>
       )}
 
-      <div className="grid grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_38px] items-center gap-1.5 px-1 text-[10px] font-bold tracking-wider text-muted">
+      <div className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_32px] items-center gap-1 px-1 text-[10px] font-bold tracking-wider text-muted">
         <span>#</span>
         <span>LETZT</span>
-        <span className="text-suggest">ZIEL</span>
-        <span>{kind === 'time' ? 'ERGEBNIS' : `ERGEBNIS · ${kind === 'bodyweight' ? 'KG ±' : unit.toUpperCase()} × WDH`}</span>
+        <span className="flex items-center gap-1 text-suggest">
+          <Target className="size-3" aria-hidden="true" />
+          ZIEL
+        </span>
+        <span className="flex items-center gap-1">
+          <CircleCheck className="size-3" aria-hidden="true" />
+          ERGEBNIS
+        </span>
         <span />
       </div>
 
@@ -533,47 +693,57 @@ function ExerciseCard({
           const sameWeight = !!prev && (kind === 'time' || Math.abs((s.actualWeight ?? 0) - prev.weight) < 0.001)
           const weightCls = done && prev && kind !== 'time' ? cmp(s.actualWeight ?? 0, prev.weight) : ''
           const hit = s.targetReps == null ? undefined : (s.actualReps ?? 0) >= s.targetReps
-          const repsCls = !done || warm ? '' : prev ? (sameWeight ? cmp(s.actualReps ?? 0, prev.reps) : '') : hit === undefined ? '' : hit ? 'text-success' : 'text-warn'
+          const repsCls =
+            !done || warm ? '' : prev ? (sameWeight ? cmp(s.actualReps ?? 0, prev.reps) : '') : hit === undefined ? '' : hit ? 'text-success' : 'text-warn'
           return (
             <div key={s.id} className={isActive ? 'rounded-2xl bg-surface-2 p-1 shadow-[inset_0_0_0_1.5px_var(--color-accent)]' : ''}>
-              <button
-                onClick={() => setSelectedId(isActive ? null : s.id)}
-                className="grid w-full grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_38px] items-center gap-1.5 rounded-xl px-1 py-1.5 text-left"
-                aria-label={`Satz ${label}${done ? ' bearbeiten' : ''}`}
-              >
-                <span className={`text-[13px] font-bold ${warm ? 'text-muted' : ''}`}>{label}</span>
-                <span className="truncate text-[13px] text-text/80">{warm ? '' : prevText}</span>
-                <span className="truncate text-[13px] font-semibold text-suggest">{target}</span>
-                <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold">
-                  {done ? (
-                    <>
-                      <span className="truncate">
-                        {kind !== 'time' && <span className={weightCls}>{w(s.actualWeight)}</span>}
-                        {kind !== 'time' && ' × '}
-                        <span className={repsCls}>{kind === 'time' ? `${s.actualReps} s` : s.actualReps}</span>
-                        {s.rir != null && <span className="ml-1 text-[10px] font-semibold text-muted">@{s.rir}</span>}
-                      </span>
-                      {prIds.has(s.id) && <PrBadge />}
-                    </>
-                  ) : (
-                    <span className="text-muted">–</span>
-                  )}
-                </span>
-                <span
-                  className={`flex size-8 items-center justify-center rounded-[10px] ${done ? (warm ? 'bg-surface-2 text-muted' : 'bg-accent text-bg') : 'border border-border text-transparent'}`}
+              <div className="flex items-center gap-1 px-1 py-1.5">
+                <button
+                  onClick={() => setSelectedId(isActive ? null : s.id)}
+                  disabled={done}
+                  className="grid min-w-0 flex-1 grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-1 rounded-xl text-left"
+                  aria-label={`Satz ${label}`}
+                >
+                  <span className={`text-[13px] font-bold ${warm ? 'text-accent' : ''}`}>
+                    {warm ? <Flame className="size-4" aria-label="Aufwärmsatz" /> : label}
+                  </span>
+                  <span className="truncate text-[12px] text-text/80">{warm ? '' : prevText}</span>
+                  <span className="truncate text-[12px] font-semibold text-suggest">{target}</span>
+                  <span className="flex min-w-0 items-center gap-1 text-[14px] font-bold">
+                    {done ? (
+                      <>
+                        <span className="truncate">
+                          {kind !== 'time' && <span className={weightCls}>{w(s.actualWeight)}</span>}
+                          {kind !== 'time' && ' × '}
+                          <span className={repsCls}>{kind === 'time' ? `${s.actualReps} s` : s.actualReps}</span>
+                          {s.rir != null && <span className="ml-1 text-[10px] font-semibold text-muted">@{s.rir}</span>}
+                        </span>
+                        {prIds.has(s.id) && <PrBadge />}
+                      </>
+                    ) : (
+                      <span className="text-muted">–</span>
+                    )}
+                  </span>
+                </button>
+                <button
+                  onClick={() => toggleSet(s)}
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] ${done ? (warm ? 'bg-surface-2 text-muted' : 'bg-accent text-bg') : 'border border-border text-transparent active:bg-border'}`}
+                  aria-label={done ? `Satz ${label} wieder öffnen` : `Satz ${label} erledigt`}
+                  aria-pressed={done}
                 >
                   <Check className="size-4" strokeWidth={3} />
-                </span>
-              </button>
-              {isActive && (
+                </button>
+              </div>
+              {isActive && !done && (
                 <ActiveSetRow
                   key={`${s.id}:${s.targetWeight}:${s.targetReps}`}
                   set={s}
                   step={displayStep(we.weightStep || 2.5, unit)}
                   unit={unit}
                   kind={kind}
-                  showRir={settings?.showRir ?? true}
-                  onComplete={(weight, reps, rir) => void onComplete(s, weight, reps, rir)}
+                  showRir={settings?.showRir ?? false}
+                  inputMode={settings?.inputMode ?? 'keyboard'}
+                  valuesRef={valuesRef}
                 />
               )}
             </div>
@@ -582,7 +752,10 @@ function ExerciseCard({
       </div>
 
       {!active && (
-        <button onClick={() => void addSet(we.id)} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted">
+        <button
+          onClick={() => void addSet(we.id)}
+          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted"
+        >
           <Plus className="size-4" /> Satz hinzufügen
         </button>
       )}
@@ -610,9 +783,31 @@ function ExerciseCard({
       </Sheet>
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={exercise?.name ?? 'Übung'}>
-        <SheetAction icon={NotebookPen} label={we.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'} onClick={() => { setMenuOpen(false); setNoteDraft(we.note ?? ''); setNoteOpen(true) }} />
-        <SheetAction icon={Plus} label="Satz hinzufügen" onClick={() => { setMenuOpen(false); void addSet(we.id) }} />
-        <SheetAction icon={Flame} label="Aufwärmsatz hinzufügen" onClick={() => { setMenuOpen(false); void addWarmupSet(we.id) }} />
+        <SheetAction
+          icon={NotebookPen}
+          label={we.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}
+          onClick={() => {
+            setMenuOpen(false)
+            setNoteDraft(we.note ?? '')
+            setNoteOpen(true)
+          }}
+        />
+        <SheetAction
+          icon={Plus}
+          label="Satz hinzufügen"
+          onClick={() => {
+            setMenuOpen(false)
+            void addSet(we.id)
+          }}
+        />
+        <SheetAction
+          icon={Flame}
+          label="Aufwärmsatz hinzufügen"
+          onClick={() => {
+            setMenuOpen(false)
+            void addWarmupSet(we.id)
+          }}
+        />
         {sets.some((s) => !s.completedAt) && (
           <SheetAction
             icon={Trash2}
@@ -625,7 +820,14 @@ function ExerciseCard({
           />
         )}
         {untouched && (
-          <SheetAction icon={Repeat} label="Übung tauschen" onClick={() => { setMenuOpen(false); navigate(`/workout/add?swap=${we.id}`) }} />
+          <SheetAction
+            icon={Repeat}
+            label="Übung tauschen"
+            onClick={() => {
+              setMenuOpen(false)
+              navigate(`/workout/add?swap=${we.id}`)
+            }}
+          />
         )}
         {untouched && (
           <SheetAction
@@ -638,7 +840,14 @@ function ExerciseCard({
             }}
           />
         )}
-        <SheetAction icon={SkipForward} label="Übung überspringen" onClick={() => { setMenuOpen(false); onSkip() }} />
+        <SheetAction
+          icon={SkipForward}
+          label="Übung überspringen"
+          onClick={() => {
+            setMenuOpen(false)
+            onSkip()
+          }}
+        />
         {exercise?.cue && <p className="mt-3 px-2 text-sm text-muted">💡 {exercise.cue}</p>}
       </Sheet>
     </section>
@@ -651,14 +860,16 @@ function ActiveSetRow({
   unit,
   kind,
   showRir,
-  onComplete,
+  inputMode,
+  valuesRef,
 }: {
   set: WorkoutSet
   step: number
   unit: Settings['unit']
   kind: LoadKind
   showRir: boolean
-  onComplete: (weight: number | undefined, reps: number, rir: number | undefined) => void
+  inputMode: Settings['inputMode']
+  valuesRef: { current: { weight: number | undefined; reps: number; rir: number | undefined } }
 }) {
   const [weight, setWeight] = useState(set.actualWeight ?? set.targetWeight ?? 0)
   const [reps, setReps] = useState(set.actualReps ?? set.targetReps ?? 8)
@@ -674,39 +885,75 @@ function ActiveSetRow({
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [])
 
-  const btn = 'flex size-11 shrink-0 items-center justify-center rounded-xl bg-border text-xl font-semibold active:bg-muted/40'
+  valuesRef.current = { weight: kind === 'time' ? undefined : weight, reps, rir }
+  const showButtons = inputMode !== 'keyboard'
+  const btn = 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-border text-xl font-semibold active:bg-muted/40'
   return (
     <div ref={ref} className="space-y-2.5 px-1 pt-1 pb-1.5">
       <div className="flex items-center gap-2">
         {kind !== 'time' && (
-        <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Gewicht">
-          <button className={btn} onClick={() => setWeight(displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">−</button>
-          <span className="flex flex-col items-center leading-none">
-            <NumberInput label="Gewicht" decimal min={minDisplay} max={1000} value={display} onChange={(v) => setWeight(displayToKg(v, unit))} className="h-7 w-16 text-xl font-extrabold" />
-            {kind === 'bodyweight' ? (
-              <button
-                type="button"
-                onClick={() => setWeight(-weight)}
-                disabled={display === 0}
-                className="mt-0.5 text-[10px] font-bold whitespace-nowrap text-muted"
-                aria-label="Zusatz bzw. Unterstützung umschalten"
-              >
-                {bwLabel}
+          <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Gewicht">
+            {showButtons && (
+              <button className={btn} onClick={() => setWeight(displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">
+                −
               </button>
-            ) : (
-              <span className="mt-0.5 text-[10px] font-bold text-muted">{unit.toUpperCase()}</span>
             )}
-          </span>
-          <button className={btn} onClick={() => setWeight(displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">+</button>
-        </div>
+            <span className="flex flex-col items-center leading-none">
+              <NumberInput
+                label="Gewicht"
+                decimal
+                min={minDisplay}
+                max={1000}
+                value={display}
+                onChange={(v) => setWeight(displayToKg(v, unit))}
+                className="h-7 w-16 text-xl font-extrabold"
+              />
+              {kind === 'bodyweight' ? (
+                <button
+                  type="button"
+                  onClick={() => setWeight(-weight)}
+                  disabled={display === 0}
+                  className="mt-0.5 text-[10px] font-bold tracking-tight whitespace-nowrap text-muted"
+                  aria-label="Zusatz bzw. Unterstützung umschalten"
+                >
+                  {bwLabel}
+                </button>
+              ) : (
+                <span className="mt-0.5 text-[10px] font-bold text-muted">{unit.toUpperCase()}</span>
+              )}
+            </span>
+            {showButtons && (
+              <button className={btn} onClick={() => setWeight(displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">
+                +
+              </button>
+            )}
+          </div>
         )}
         <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Wiederholungen">
-          <button className={btn} onClick={() => setReps(Math.max(0, reps - repStep))} aria-label={kind === 'time' ? 'Sekunden verringern' : 'Wiederholungen verringern'}>−</button>
+          {showButtons && (
+            <button
+              className={btn}
+              onClick={() => setReps(Math.max(0, reps - repStep))}
+              aria-label={kind === 'time' ? 'Sekunden verringern' : 'Wiederholungen verringern'}
+            >
+              −
+            </button>
+          )}
           <span className="flex flex-col items-center leading-none">
-            <NumberInput label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'} max={kind === 'time' ? 3600 : 100} value={reps} onChange={setReps} className="h-7 w-12 text-xl font-extrabold" />
+            <NumberInput
+              label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'}
+              max={kind === 'time' ? 3600 : 100}
+              value={reps}
+              onChange={setReps}
+              className="h-7 w-12 text-xl font-extrabold"
+            />
             <span className="mt-0.5 text-[10px] font-bold text-muted">{kind === 'time' ? 'SEK' : 'WDH'}</span>
           </span>
-          <button className={btn} onClick={() => setReps(reps + repStep)} aria-label={kind === 'time' ? 'Sekunden erhöhen' : 'Wiederholungen erhöhen'}>+</button>
+          {showButtons && (
+            <button className={btn} onClick={() => setReps(reps + repStep)} aria-label={kind === 'time' ? 'Sekunden erhöhen' : 'Wiederholungen erhöhen'}>
+              +
+            </button>
+          )}
         </div>
       </div>
       {showRir && set.setType !== 'warmup' && (
@@ -723,12 +970,6 @@ function ActiveSetRow({
           ))}
         </div>
       )}
-      <button
-        onClick={() => onComplete(kind === 'time' ? undefined : weight, reps, rir)}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[15px] font-extrabold text-bg active:brightness-90"
-      >
-        <Check className="size-5" strokeWidth={3} /> {set.completedAt ? 'Änderung speichern' : 'Satz erledigt'}
-      </button>
     </div>
   )
 }
@@ -752,7 +993,12 @@ function RestBar() {
   return (
     <div className="pb-safe fixed inset-x-0 bottom-0 z-20 mx-auto max-w-lg px-3 pb-3">
       <div className="flex items-center gap-2.5 rounded-[18px] bg-surface-2 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.35)]">
-        <div className="flex size-12 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--color-accent) 0 ${pct}%, var(--color-border) ${pct}% 100%)` }}>
+        <div
+          className="flex size-12 shrink-0 items-center justify-center rounded-full"
+          style={{
+            background: `conic-gradient(var(--color-accent) 0 ${pct}%, var(--color-border) ${pct}% 100%)`,
+          }}
+        >
           <span className="flex size-[38px] items-center justify-center rounded-full bg-surface-2">
             <Timer className="size-[18px] text-accent" />
           </span>
@@ -761,8 +1007,12 @@ function RestBar() {
           <div className="text-[11px] font-bold tracking-wider text-muted">PAUSE</div>
           <div className="text-[26px] leading-none font-extrabold tabular-nums">{formatRest(remaining)}</div>
         </div>
-        <button className={btn} onClick={() => add(-15)}>−15</button>
-        <button className={btn} onClick={() => add(15)}>+15</button>
+        <button className={btn} onClick={() => add(-15)}>
+          −15
+        </button>
+        <button className={btn} onClick={() => add(15)}>
+          +15
+        </button>
         <button className={`${btn} flex w-10 items-center justify-center px-0`} onClick={stop} aria-label="Pause überspringen">
           <SkipForward className="size-[18px]" />
         </button>
@@ -773,7 +1023,10 @@ function RestBar() {
 
 /** Aktuelle Uhrzeit HH:MM:SS */
 function formatClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return new Date(ms).toLocaleTimeString('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 function formatElapsed(ms: number, full = false): string {

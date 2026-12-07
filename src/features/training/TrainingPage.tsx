@@ -14,7 +14,7 @@ import { DAY_MS, dayLabel, daysSince, lastDoneAt, periodStats, relativeDayLong, 
 import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
 import { formatLoad, formatRepRange } from '@/lib/format'
 import { loadKind } from '@/domain/load'
-import { formatDelta, formatLastSets } from '@/features/workout/formatStats'
+import { formatDelta } from '@/features/workout/formatStats'
 import { useNow } from '@/features/workout/restTimer'
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
@@ -83,7 +83,7 @@ export function TrainingPage() {
 
   return (
     <>
-      <PageHeader eyebrow={date} title={settings?.userName ? `Hi ${settings.userName}` : 'Training'} />
+      <PageHeader eyebrow={date} title={settings?.userName ? <>Hi <span className="text-accent">{settings.userName}</span></> : 'Training'} />
       <div className="space-y-3 px-4 pb-6 tabular-nums">
         <section aria-label="Diese Woche" className="rounded-2xl bg-surface">
          <div
@@ -180,7 +180,7 @@ export function TrainingPage() {
               </Link>
               {day && (
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isNext ? 'bg-accent text-bg' : 'bg-surface-2 text-muted'}`}>
-                  {isNext ? 'HEUTE DRAN' : 'AUSGEWÄHLT'}
+                  {isNext ? 'ALS NÄCHSTES' : 'AUSGEWÄHLT'}
                 </span>
               )}
             </div>
@@ -227,31 +227,38 @@ export function TrainingPage() {
                   </div>
                 )}
 
-                <ol>
-                  {planned?.map(({ pe, exercise, suggestion, last }, i) => {
-                    const up = suggestion.type === 'weight_up'
-                    const down = suggestion.type === 'weight_down'
-                    return (
-                      <li key={pe.id} className="flex items-center gap-2.5 border-b border-surface-2 px-1 py-[7px] last:border-0">
-                        <span className="w-[18px] text-xs font-semibold text-muted">{i + 1}</span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-sm font-medium">{exercise?.name ?? '?'}</span>
-                          <span className="truncate text-[11px] text-muted">{last.length ? `Zuletzt ${formatLastSets(last, unit, loadKind(exercise))}` : 'Noch nicht trainiert'}</span>
-                        </span>
-                        <span className="flex shrink-0 flex-col items-end">
-                          <span className={`text-[13px] font-bold ${up ? 'text-suggest' : down ? 'text-warn' : ''}`}>
-                            {loadKind(exercise) === 'time' ? `${suggestion.targetReps[0] ?? pe.repMin} s` : formatLoad(loadKind(exercise), suggestion.weight, unit)}
+                <div>
+                  <div className="grid grid-cols-[18px_minmax(0,1fr)_56px_72px] items-center gap-2.5 border-b border-surface-2 px-1 pb-1 text-[10px] font-bold tracking-wider text-muted">
+                    <span>NR</span>
+                    <span>ÜBUNG</span>
+                    <span className="text-right">WDH</span>
+                    <span className="text-right">KG</span>
+                  </div>
+                  <ol>
+                    {planned?.map(({ pe, exercise, suggestion, last }, i) => {
+                      const up = suggestion.type === 'weight_up'
+                      const down = suggestion.type === 'weight_down'
+                      const kind = loadKind(exercise)
+                      return (
+                        <li key={pe.id} className="grid grid-cols-[18px_minmax(0,1fr)_56px_72px] items-center gap-2.5 border-b border-surface-2 px-1 py-2.5 last:border-0">
+                          <span className="text-xs font-semibold text-muted">{i + 1}</span>
+                          <span className="truncate text-sm font-medium">
+                            {exercise?.name ?? '?'}
+                            {last.length === 0 && <span className="ml-1.5 text-[10px] font-semibold text-muted">neu</span>}
+                          </span>
+                          <span className="text-right text-[12px] whitespace-nowrap text-muted">
+                            {pe.sets}×{formatRepRange(kind, pe.repMin, pe.repMax)}
+                          </span>
+                          <span className={`text-right text-[13px] font-bold whitespace-nowrap ${up ? 'text-suggest' : down ? 'text-warn' : ''}`}>
+                            {kind === 'time' ? '–' : formatLoad(kind, suggestion.weight, unit)}
                             {up && ' ↑'}
                             {down && ' ↓'}
                           </span>
-                          <span className="text-[11px] text-muted">
-                            {pe.sets}×{formatRepRange(loadKind(exercise), pe.repMin, pe.repMax)}
-                          </span>
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ol>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </div>
 
                 {increases > 0 && (
                   <p className="flex items-center gap-2 text-xs font-medium text-suggest">
@@ -287,7 +294,7 @@ function StatTile({ icon, value, label, tone, to }: { icon: React.ReactNode; val
   const content = (
     <>
       <div className={`flex items-center justify-center gap-1 text-[19px] leading-tight font-extrabold whitespace-nowrap ${color}`}>
-        <span className={`flex shrink-0 [&>svg]:size-4 ${color || 'text-muted'}`}>{icon}</span>
+        <span className={`flex shrink-0 [&>svg]:size-4 ${color || 'text-accent'}`}>{icon}</span>
         {value}
       </div>
       <div className="mt-0.5 text-center text-[10.5px] whitespace-nowrap text-muted">

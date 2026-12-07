@@ -91,12 +91,12 @@ describe('Progression mit Körpergewicht und Zeit', () => {
 
 describe('Anzeige', () => {
   it('KG, Zusatz, Unterstützung, Sekunden', () => {
-    expect(formatLoad('bodyweight', 0, 'kg')).toBe('KG')
-    expect(formatLoad('bodyweight', 10, 'kg')).toBe('KG +10 kg')
-    expect(formatLoad('bodyweight', -20, 'kg')).toBe('KG −20 kg')
-    expect(formatLoad('bodyweight', -20, 'kg', true)).toBe('KG−20')
+    expect(formatLoad('bodyweight', 0, 'kg')).toBe('0 kg')
+    expect(formatLoad('bodyweight', 10, 'kg')).toBe('+10 kg')
+    expect(formatLoad('bodyweight', -20, 'kg')).toBe('−20 kg')
+    expect(formatLoad('bodyweight', -20, 'kg', true)).toBe('−20 kg')
     expect(formatSet('time', undefined, 45, 'kg')).toBe('45 s')
-    expect(formatLastSets(sets(-20, 8, 8), 'kg', 'bodyweight')).toBe('KG −20 kg × 8 · 8')
+    expect(formatLastSets(sets(-20, 8, 8), 'kg', 'bodyweight')).toBe('−20 kg × 8 · 8')
     expect(formatLastSets(sets(0, 45, 40), 'kg', 'time')).toBe('45 · 40 s')
   })
 })

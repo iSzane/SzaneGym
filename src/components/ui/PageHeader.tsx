@@ -6,7 +6,7 @@ import { useSettings } from '@/db/settings'
 import { Avatar } from './Avatar'
 
 interface Props {
-  title: string
+  title: ReactNode
   /** Kleine Zeile über dem Titel (z. B. Datum oder Planname) */
   eyebrow?: string
   /** Zurück-Ziel; ohne Angabe ist es eine Hauptseite mit großem Titel und Zahnrad */
@@ -49,7 +49,7 @@ export function PageHeader({ title, eyebrow, backTo, action }: Props) {
             <Avatar src={settings.avatar} name={settings.userName} size={44} />
           </Link>
         ) : (
-          <Link to="/settings" className={headerButton} aria-label="Einstellungen">
+          <Link to="/settings" className={headerButton.replace('text-muted', 'text-accent')} aria-label="Einstellungen">
             <Settings className="size-5" />
           </Link>
         )

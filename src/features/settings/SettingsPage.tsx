@@ -179,7 +179,21 @@ export function SettingsPage() {
           <Row label="Pause Isolationsübungen">
             <SecondsStepper value={settings.restIsolationSeconds} onChange={update('restIsolationSeconds')} />
           </Row>
-          <Row label="RIR-Eingabe anzeigen" hint="Wiederholungen im Tank – optional">
+          <Row label="Eingabe von Gewicht & Wdh." hint="Per Tastatur, mit +/−-Buttons oder beidem">
+            <Segmented
+              value={settings.inputMode}
+              options={[
+                ['keyboard', 'Tastatur'],
+                ['buttons', 'Buttons'],
+                ['both', 'Beides'],
+              ]}
+              onChange={update('inputMode')}
+            />
+          </Row>
+          <Row label="Pausentimer anzeigen" hint="Zeigt nach jedem Satz die Pause herunterzählend an">
+            <Toggle checked={settings.showRestTimer} onChange={update('showRestTimer')} />
+          </Row>
+          <Row label="RIR-Eingabe anzeigen" hint="Wiederholungen im Tank – standardmäßig aus">
             <Toggle checked={settings.showRir} onChange={update('showRir')} />
           </Row>
         </Group>

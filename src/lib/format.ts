@@ -40,15 +40,15 @@ export function formatSigned(n: number): string {
 }
 
 /**
- * Gewicht eines Satzes je nach Übungsart: „45 kg“ · Körpergewicht „KG“, „KG +10 kg“, „KG −20 kg“ · Halteübung „“.
- * short: ohne Einheit („45“, „KG+10“) für enge Spalten.
+ * Gewicht eines Satzes je nach Übungsart: „45 kg“ · Körpergewicht nur das Zusatzgewicht „0 kg“, „+10 kg“, „−20 kg“ · Halteübung „“.
+ * short: ohne Einheit („45“) für enge Spalten (Körpergewicht behält die Einheit, damit das Vorzeichen eindeutig bleibt).
  */
 export function formatLoad(kind: LoadKind, kg: number | undefined, unit: Settings['unit'], short = false): string {
   if (kind === 'time') return ''
   if (kind === 'bodyweight') {
     const v = kg ? Math.round(kgToDisplay(kg, unit) * 10) / 10 : 0
-    if (v === 0) return 'KG'
-    return short ? `KG${formatSigned(v)}` : `KG ${formatSigned(v)} ${unit}`
+    // Nur das Zusatzgewicht (bzw. die Unterstützung); 0 = reines Körpergewicht
+    return v === 0 ? `0 ${unit}` : `${formatSigned(v)} ${unit}`
   }
   if (kg == null) return '–'
   const v = formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)

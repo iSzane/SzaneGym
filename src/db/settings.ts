@@ -7,7 +7,9 @@ export const DEFAULT_SETTINGS: Settings = {
   unit: 'kg',
   restCompoundSeconds: 150,
   restIsolationSeconds: 90,
-  showRir: true,
+  showRir: false,
+  showRestTimer: false,
+  inputMode: 'keyboard',
   userName: '',
   seedVersion: 0,
 }

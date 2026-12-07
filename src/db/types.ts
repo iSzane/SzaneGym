@@ -156,6 +156,8 @@ export interface WorkoutExercise {
   previousWeight?: number
   /** Startgewicht wurde aus ähnlichen Übungen geschätzt (Übung noch nie trainiert) */
   estimatedStart?: boolean
+  /** Im laufenden Training übersprungen (gilt nur, solange noch kein Satz erledigt ist) */
+  skipped?: boolean
   // Momentaufnahme der Plan-Vorgaben – der Verlauf bleibt so auch nach Planänderungen korrekt
   repMin?: number
   repMax?: number
@@ -210,6 +212,12 @@ export interface Settings {
   restCompoundSeconds: number
   restIsolationSeconds: number
   showRir: boolean
+  /** Pausentimer nach jedem Satz anzeigen */
+  showRestTimer: boolean
+  /** Gewicht/Wdh. eintragen per Tastatur, +/−-Buttons oder beidem */
+  inputMode: 'keyboard' | 'buttons' | 'both'
+  /** RIR-Anzeige wurde einmalig auf „aus“ gestellt (neuer Standard) */
+  rirResetDone?: boolean
   userName: string
   /** Profilbild als verkleinertes JPEG (data-URL) */
   avatar?: string

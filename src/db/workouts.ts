@@ -283,6 +283,11 @@ export async function swapWorkoutExercise(workoutExerciseId: string, newExercise
   return replaced
 }
 
+/** Übung als übersprungen markieren bzw. die Markierung wieder aufheben */
+export async function setExerciseSkipped(workoutExerciseId: string, skipped: boolean, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.workoutExercises.update(workoutExerciseId, { skipped })
+}
+
 /** Übung aus dem laufenden Training entfernen – nur ohne erledigte Sätze. */
 export async function removeWorkoutExercise(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
   const sets = await getExerciseSets(workoutExerciseId, db)
@@ -655,4 +660,11 @@ export async function discardWorkout(workoutId: string, db: SzaneGymDB = default
   })
   // Gelöschte Bestwerte können frühere Trainings wieder zum Rekordhalter machen
   for (const id of affected) await rebuildRecords(id, db)
+}
+
+/** Neue Reihenfolge der Übungen im laufenden Training (orderedIds = WorkoutExercise-IDs) */
+export async function reorderWorkoutExercises(orderedIds: string[], db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', db.workoutExercises, async () => {
+    await Promise.all(orderedIds.map((id, i) => db.workoutExercises.update(id, { orderIndex: i })))
+  })
 }
