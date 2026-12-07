@@ -133,7 +133,7 @@ export function MuscleRecommendations() {
             <>
               <Heading>PLAN-VOLUMEN JE MUSKEL</Heading>
               <p className="px-1 text-[11px] text-muted">
-                Basis: dein aktiver Plan, jeder Trainingstag einmal pro Woche. Hauptmuskel zählt voll, Hilfsmuskel halb. Zielbereich: 10–20 Sätze pro Muskel und Woche.
+                Basis: dein aktiver Plan, jeder Trainingstag einmal pro Woche. Hauptmuskel zählt voll, Hilfsmuskel halb. Zielbereich: 6–12 Sätze pro Muskel und Woche.
               </p>
               {data.volume.map((r) => (
                 <Row key={r.muscle} id={`v-${r.muscle}`} expanded={expanded} onToggle={toggle} title={MUSCLE_LABELS[r.muscle]} headline={r.headline} color={TONE[r.tone]}>

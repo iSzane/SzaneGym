@@ -110,7 +110,9 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   if (reps.every((r) => r >= p.repMin)) {
     // Körpergewicht oder kein Schritt: über das Maximum hinaus steigern
     const cap = canAddWeight ? p.repMax : Infinity
-    const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + repStep, cap))
+    // Mit Reserve (RIR 1–3) im letzten Training: so viele Wdh. mehr wie RIR, sonst +1 (bei Zeitübungen je ein Schritt)
+    const bonus = (i: number) => Math.max(1, Math.min(3, last[i]?.rir ?? last[last.length - 1]?.rir ?? 0))
+    const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + repStep * bonus(i), cap))
     return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps, reason }
   }
 

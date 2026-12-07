@@ -18,6 +18,7 @@ import {
   Target,
   Timer,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -252,8 +253,8 @@ export function WorkoutPage() {
       <div className="flex-1 space-y-3 px-4 pb-32">
         <section aria-label="Zeit" className="grid grid-cols-3 divide-x divide-border rounded-2xl bg-surface py-3 text-center">
           <div>
-            <div className="text-[10px] font-bold tracking-wider text-muted">UHRZEIT</div>
-            <div className="mt-0.5 text-lg font-bold">{formatClock(now)} Uhr</div>
+            <div className="text-[10px] font-bold tracking-wider text-muted">START</div>
+            <div className="mt-0.5 text-lg font-bold">{formatClock(workout.startedAt)} Uhr</div>
           </div>
           <div>
             <div className="text-[10px] font-bold tracking-wider text-muted">TRAININGSZEIT</div>
@@ -314,12 +315,17 @@ export function WorkoutPage() {
       {settings?.showRestTimer && <RestBar />}
 
       <Sheet open={finishOpen} onClose={() => setFinishOpen(false)} title="Training beenden?">
-        <p className="mb-5 text-muted">
-          {openSets > 0
-            ? `Noch ${openSets} ${openSets === 1 ? 'offener Satz' : 'offene Sätze'} – ${openSets === 1 ? 'er wird' : 'sie werden'} nicht gespeichert.`
-            : 'Alle Sätze erledigt. Stark! 💪'}
-          {skippedCount > 0 && ` ${skippedCount} ${skippedCount === 1 ? 'Übung wurde' : 'Übungen wurden'} übersprungen.`}
-        </p>
+        <div className="mb-5 space-y-1.5">
+          {openSets > 0 ? (
+            <p className="flex items-center gap-2 font-semibold text-danger">
+              <TriangleAlert className="size-5 shrink-0" />
+              <span>{`Noch ${openSets} ${openSets === 1 ? 'offener Satz' : 'offene Sätze'} – ${openSets === 1 ? 'er wird' : 'sie werden'} nicht gespeichert.`}</span>
+            </p>
+          ) : (
+            <p className="text-muted">Alle Sätze erledigt. Stark! 💪</p>
+          )}
+          {skippedCount > 0 && <p className="text-muted">{`${skippedCount} ${skippedCount === 1 ? 'Übung wurde' : 'Übungen wurden'} übersprungen.`}</p>}
+        </div>
         <div className="mb-4 rounded-2xl bg-surface-2 p-3">
           <p className="text-sm font-semibold">Wie war das Training?</p>
           <div className="mt-1 flex items-center justify-between">

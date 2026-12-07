@@ -104,17 +104,28 @@ export function MuscleMap() {
         <div aria-live="polite" className="flex min-h-11 items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-2">
           <span aria-hidden className="size-3 shrink-0 rounded" style={{ background: selected ? statusOf(selected).fill : '#2a2f38' }} />
           <span className="min-w-0 flex-1 text-[13px] font-bold">{selected ? MUSCLE_LABELS[selected] : 'Muskel antippen'}</span>
-          <span className="text-right text-xs text-muted">{selected ? `${setsText(selected)} · ${statusOf(selected).hint}` : 'im Körper oder in den Listen'}</span>
+          <span className="text-right text-xs text-muted">
+            {selected ? (
+              <>
+                <span className="font-bold" style={{ color: statusOf(selected).text }}>
+                  {setsText(selected)}
+                </span>{' '}
+                · {statusOf(selected).hint}
+              </>
+            ) : (
+              'im Körper oder in den Listen'
+            )}
+          </span>
         </div>
 
         <ul aria-label="Legende" className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] text-[#c3c8d1]">
-          <Legend color={STATUS.ok.fill}>Im Ziel · 10–20 Sätze</Legend>
-          <Legend color={STATUS.under.fill}>Knapp darunter · 5–9</Legend>
-          <Legend color={STATUS.low.fill}>Zu wenig · unter 5</Legend>
+          <Legend color={STATUS.ok.fill}>Im Ziel 6–12 Sätze</Legend>
+          <Legend color={STATUS.low.fill}>Zu wenig 1–3 Sätze</Legend>
+          <Legend color={STATUS.under.fill}>Knapp 3–6 Sätze</Legend>
+          <Legend color={STATUS.high.fill}>Zu viel &gt;12 Sätze</Legend>
           <Legend color={STATUS.none.fill} ring>
             Nicht trainiert
           </Legend>
-          <Legend color={STATUS.high.fill}>Sehr viel · über 20</Legend>
         </ul>
         <p className="text-[11px] text-muted">
           {days === 7

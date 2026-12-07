@@ -97,7 +97,7 @@ describe('Körperdaten', () => {
 describe('Muskel-Map', () => {
   it('Status-Schwellen', async () => {
     const { muscleMapStatus } = await import('./stats')
-    expect([0, 2, 4.5, 5, 9.5, 10, 20, 20.5].map(muscleMapStatus)).toEqual(['none', 'low', 'low', 'under', 'under', 'ok', 'ok', 'high'])
+    expect([0, 1, 2.5, 3, 5.5, 6, 12, 12.5].map(muscleMapStatus)).toEqual(['none', 'low', 'low', 'under', 'under', 'ok', 'ok', 'high'])
   })
 
   it('rollierendes Volumen: 7 Tage Summe, 28 Tage Wochenschnitt', async () => {

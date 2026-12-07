@@ -156,7 +156,7 @@ describe('Wochenvolumen', () => {
   })
 
   it('Ampel', () => {
-    expect([volumeStatus(9.5), volumeStatus(10), volumeStatus(20), volumeStatus(20.5)]).toEqual(['low', 'ok', 'ok', 'high'])
+    expect([volumeStatus(5.5), volumeStatus(6), volumeStatus(12), volumeStatus(12.5)]).toEqual(['low', 'ok', 'ok', 'high'])
   })
 })
 

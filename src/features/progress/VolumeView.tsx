@@ -5,7 +5,7 @@ import { VOLUME_MAX, VOLUME_MIN, startOfWeek, volumeStatus, weeklyVolume } from 
 import { formatNumber } from '@/lib/format'
 import { MUSCLE_LABELS } from '@/lib/labels'
 
-const BAR_MAX = 24 // Skalenende des Balkens (Sätze)
+const BAR_MAX = 16 // Skalenende des Balkens (Sätze)
 
 /** Wochenvolumen pro Muskel (harte Sätze), blätterbar */
 export function VolumeView() {

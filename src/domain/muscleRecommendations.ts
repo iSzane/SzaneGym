@@ -2,8 +2,8 @@ import type { Exercise, Muscle } from '@/db/types'
 import { MUSCLE_LABELS } from '@/lib/labels'
 
 /** Zielkorridor harter Sätze pro Muskel und Woche (wie in der Muskel-Map) */
-const MIN_SETS = 10
-const MAX_SETS = 20
+const MIN_SETS = 6
+const MAX_SETS = 12
 
 export interface PlanDayLoad {
   name: string
@@ -50,7 +50,7 @@ function suggestExercises(muscle: Muscle, input: RecommendationInput): string[] 
 }
 
 /**
- * Empfehlungen für den aktiven Plan: Wo liegt das Wochenvolumen außerhalb von 10–20 harten Sätzen,
+ * Empfehlungen für den aktiven Plan: Wo liegt das Wochenvolumen außerhalb von 6–12 harten Sätzen,
  * und wo trainierst du weniger, als der Plan vorsieht? Sortiert nach Dringlichkeit.
  */
 export function recommendMuscles(input: RecommendationInput): MuscleRecommendation[] {

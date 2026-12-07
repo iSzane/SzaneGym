@@ -270,8 +270,8 @@ export function relativeDay(at: number, now = Date.now()): string {
 }
 
 /** Zielkorridor harter Sätze pro Muskel und Woche (KONZEPT.md Kap. 2) */
-export const VOLUME_MIN = 10
-export const VOLUME_MAX = 20
+export const VOLUME_MIN = 6
+export const VOLUME_MAX = 12
 
 export type VolumeStatus = 'low' | 'ok' | 'high'
 
@@ -281,10 +281,10 @@ export function volumeStatus(sets: number): VolumeStatus {
 
 export type MuscleMapStatus = 'none' | 'low' | 'under' | 'ok' | 'high'
 
-/** Einfärbung der Muskel-Map nach Sätzen pro Woche: 0 · unter 5 · 5–9 · 10–20 (Ziel) · über 20 */
+/** Einfärbung der Muskel-Map nach Sätzen pro Woche: 0 · unter 3 · 3 bis unter 6 · 6–12 (Ziel) · über 12 */
 export function muscleMapStatus(sets: number): MuscleMapStatus {
   if (sets <= 0) return 'none'
-  if (sets < 5) return 'low'
+  if (sets < 3) return 'low'
   if (sets < VOLUME_MIN) return 'under'
   return sets <= VOLUME_MAX ? 'ok' : 'high'
 }

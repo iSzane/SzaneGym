@@ -53,6 +53,17 @@ describe('Vorschlag', () => {
     expect(suggestNext(last, [], p()).weight).toBe(85)
   })
 
+  it('Reserve im letzten Training: +1 Wdh. je RIR (höchstens +3), ohne RIR +1', () => {
+    const last = [{ weight: 80, reps: 8, rir: 2 }, { weight: 80, reps: 8, rir: 1 }, { weight: 80, reps: 8, rir: 0 }, { weight: 80, reps: 8 }]
+    const s = suggestNext(last, [], p({ sets: 4 }))
+    expect(s.type).toBe('reps_up')
+    expect(s.targetReps).toEqual([10, 9, 9, 9])
+    const big = suggestNext([{ weight: 80, reps: 8, rir: 5 }, { weight: 80, reps: 8, rir: 5 }], [], p({ sets: 2 }))
+    expect(big.targetReps).toEqual([11, 11])
+    const capped = suggestNext([{ weight: 80, reps: 11, rir: 3 }, { weight: 80, reps: 9, rir: 3 }], [], p({ sets: 2 }))
+    expect(capped.targetReps).toEqual([12, 12])
+  })
+
   it('zweimal unter min → Gewicht ↓', () => {
     const s = suggestNext(sets(80, 7, 6, 6), sets(80, 8, 7, 6), p())
     expect(s.type).toBe('weight_down')

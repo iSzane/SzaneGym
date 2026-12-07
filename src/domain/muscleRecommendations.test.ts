@@ -25,21 +25,21 @@ describe('recommendMuscles', () => {
   })
 
   it('warnt vor zu viel Volumen', () => {
-    const r = recommendMuscles({ ...base, planned: m([['quads', 24]]), actual: m([['quads', 24]]) })
+    const r = recommendMuscles({ ...base, planned: m([['quads', 16]]), actual: m([['quads', 16]]) })
     expect(r[0]).toMatchObject({ kind: 'reduce', tone: 'high' })
   })
 
   it('meldet Abweichung zwischen Plan und Realität', () => {
-    const r = recommendMuscles({ ...base, planned: m([['quads', 12]]), actual: m([['quads', 6]]) })
+    const r = recommendMuscles({ ...base, planned: m([['quads', 10]]), actual: m([['quads', 4]]) })
     expect(r[0]).toMatchObject({ kind: 'consistency', tone: 'warn' })
   })
 
   it('liefert nichts, wenn alles im Zielbereich liegt', () => {
-    expect(recommendMuscles({ ...base, planned: m([['quads', 14]]), actual: m([['quads', 13]]) })).toEqual([])
+    expect(recommendMuscles({ ...base, planned: m([['quads', 8]]), actual: m([['quads', 7]]) })).toEqual([])
   })
 
   it('sortiert die größte Lücke zuerst', () => {
-    const r = recommendMuscles({ ...base, planned: m([['calves', 8], ['quads', 0]]), actual: m([]) })
+    const r = recommendMuscles({ ...base, planned: m([['calves', 4], ['quads', 0]]), actual: m([]) })
     expect(r.map((x) => x.muscle)).toEqual(['quads', 'calves'])
   })
 })
