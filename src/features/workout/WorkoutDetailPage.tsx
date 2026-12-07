@@ -10,9 +10,10 @@ import { db } from '@/db/db'
 import { useSettings } from '@/db/settings'
 import { workoutSummaries } from '@/db/stats'
 import type { WorkoutExercise, WorkoutSet } from '@/db/types'
-import { deleteFinishedSet, discardWorkout, getExerciseSets, nextSuggestions, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
+import type { PerformedSet } from '@/domain/progression'
+import { deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
 import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
-import { loadKind, minWeight, type LoadKind } from '@/domain/load'
+import { bodyweightAt, effectiveLoad, loadKind, minWeight, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
 
 interface Editing {
@@ -39,9 +40,21 @@ export function WorkoutDetailPage() {
     if (!summary) return null
     const wes = await db.workoutExercises.where('workoutId').equals(workoutId).sortBy('orderIndex')
     const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
+    const body = await db.bodyEntries.toArray()
+    const bw = bodyweightAt(body, summary.workout.startedAt)
     const records = new Set((await db.personalRecords.toArray()).map((r) => r.workoutSetId))
     const rows = await Promise.all(
-      wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })),
+      wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })).map(async (p) => {
+        const r = await p
+        // Bewegtes Volumen der Übung (Arbeitssätze): Last × Wdh., wie in der Trainingssumme
+        const work = r.sets.filter((x) => x.setType !== 'warmup')
+        const volume = r.kind === 'time' ? 0 : work.reduce((a, x) => a + setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw), 0)
+        // Letztes Training dieser Übung zum Vergleich (Satz für Satz, dazu das Gesamtvolumen)
+        const [last] = await exerciseHistory(r.we.exerciseId, db, { before: summary.workout.startedAt, limit: 1 })
+        const lastBw = last ? bodyweightAt(body, last.workout.startedAt) : undefined
+        const prev = last ? { date: last.workout.startedAt, sets: last.sets, amounts: last.sets.map((x) => setAmount(r.kind, x.weight, x.reps, lastBw)) } : null
+        return { ...r, volume, amounts: work.map((x) => setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw)), prev }
+      }),
     )
     return { summary, rows, records, next: await nextSuggestions(workoutId) }
   }, [workoutId])
@@ -110,34 +123,56 @@ export function WorkoutDetailPage() {
           let workingNo = 0
           return (
             <section key={r.we.id} className="rounded-2xl bg-surface p-3.5">
-              <h2 className="mb-1.5 font-bold">{r.name}</h2>
+              <h2 className="mb-1.5 flex items-baseline justify-between gap-2 font-bold">
+                {r.name}
+                {r.volume > 0 && !r.prev && <span className="shrink-0 text-sm font-semibold text-accent">{formatNumber(Math.round(kgToDisplay(r.volume, unit)))} {unit}</span>}
+              </h2>
+              {r.prev && (
+                <div className={cmpGrid + ' pb-1 text-[11px] font-bold tracking-wider text-muted uppercase'}>
+                  <span>Dieses Training</span>
+                  <span>Letztes · {new Date(r.prev.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
+                </div>
+              )}
               <ul className="space-y-0.5 text-sm">
                 {r.sets.map((s) => {
-                  const hit = (s.actualReps ?? 0) >= (s.targetReps ?? 0)
+                  // Ohne Ziel (z. B. importierte Trainings) gibt es nichts zu erreichen – dann keine Farbe
+                  const hit = s.targetReps == null ? undefined : (s.actualReps ?? 0) >= s.targetReps
                   const label = s.setType === 'warmup' ? 'W' : String(++workingNo)
+                  const trendNow = s.setType === 'warmup' ? undefined : r.amounts[workingNo - 1]
+                  const trendBefore = s.setType === 'warmup' ? undefined : r.prev?.amounts[workingNo - 1]
                   return (
-                    <li key={s.id}>
+                    <li key={s.id} className={r.prev ? cmpGrid : undefined}>
                       <button
                         onClick={() => setEditing({ set: s, we: r.we, name: r.name, kind: r.kind })}
-                        className="flex w-full items-center gap-3 rounded-lg py-1.5 text-left active:bg-surface-2"
+                        className="flex min-w-0 items-center gap-2 rounded-lg py-1.5 text-left active:bg-surface-2"
                         aria-label={`Satz ${label} bearbeiten`}
                       >
-                        <span className="w-5 text-muted">{label}</span>
+                        <span className="w-4 shrink-0 text-muted">{label}</span>
                         <span className="flex-1 font-semibold">
                           {r.kind !== 'time' && `${formatLoad(r.kind, s.actualWeight, unit)} × `}
-                          <span className={s.setType === 'warmup' ? '' : hit ? 'text-success' : 'text-warn'}>{formatAmount(r.kind, s.actualReps)}</span>
+                          <span className={s.setType === 'warmup' || hit === undefined ? '' : hit ? 'text-success' : 'text-warn'}>{formatAmount(r.kind, s.actualReps)}</span>
                           {s.rir != null && <span className="ml-1.5 text-xs text-muted">RIR {s.rir}</span>}
                         </span>
+                        {trendNow != null && <Trend now={trendNow} before={trendBefore} />}
                         {records.has(s.id) && <Trophy className="size-4 text-accent" aria-label="Rekord" />}
-                        <span className="text-xs text-muted">
-                          Ziel {r.kind === 'time' ? formatAmount(r.kind, s.targetReps) : `${formatLoad(r.kind, s.targetWeight, unit, true)} × ${s.targetReps ?? '–'}`}
-                        </span>
-                        <Pencil className="size-3.5 text-muted/60" />
+                        {s.targetReps != null && !r.prev && <span className="text-xs text-muted">
+                          Ziel {r.kind === 'time' ? formatAmount(r.kind, s.targetReps) : `${formatLoad(r.kind, s.targetWeight, unit, true)} × ${s.targetReps}`}
+                        </span>}
+                        <Pencil className="size-3.5 shrink-0 text-muted/60" />
                       </button>
+                      {r.prev && <PrevSet kind={r.kind} unit={unit} p={s.setType === 'warmup' ? undefined : r.prev.sets[workingNo - 1]} />}
                     </li>
                   )
                 })}
+                {/* Letztes Mal gab es mehr Sätze */}
+                {r.prev?.sets.slice(workingNo).map((p, k) => (
+                  <li key={`extra${k}`} className={cmpGrid}>
+                    <span />
+                    <PrevSet kind={r.kind} unit={unit} p={p} />
+                  </li>
+                ))}
               </ul>
+              {r.prev && <TotalRow kind={r.kind} unit={unit} amounts={r.amounts} prev={r.prev} />}
             </section>
           )
         })}
@@ -275,6 +310,58 @@ function Tile({ value, label, tone }: { value: string; label: string; tone?: 'up
     <div className="rounded-2xl bg-surface p-3">
       <div className={`text-xl font-extrabold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : ''}`}>{value}</div>
       <div className="mt-0.5 text-[11px] text-muted">{label}</div>
+    </div>
+  )
+}
+
+/** Wert eines Satzes für den Vergleich: bewegte Last × Wdh. – bei Halteübungen die Sekunden */
+function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
+  return kind === 'time' ? reps : effectiveLoad(kind, weight, bodyweight) * reps
+}
+
+/** Pfeil ggü. letztem Mal: grün hoch = besser, rot runter = schlechter, nichts = gleich */
+function Trend({ now, before }: { now: number; before: number | undefined }) {
+  if (before == null || before <= 0 || Math.abs(now - before) < 0.005) return <span className="size-4" />
+  return now > before ? (
+    <ArrowUp className="size-4 text-success" strokeWidth={2.75} aria-label="besser als letztes Mal" />
+  ) : (
+    <ArrowDown className="size-4 text-danger" strokeWidth={2.75} aria-label="schlechter als letztes Mal" />
+  )
+}
+
+const cmpGrid = 'grid grid-cols-2 items-center gap-3'
+
+/** Satz vom letzten Training (rechte Spalte) */
+function PrevSet({ kind, unit, p, no }: { kind: LoadKind; unit: 'kg' | 'lbs'; p: PerformedSet | undefined; no?: number }) {
+  if (!p) return <span />
+  return (
+    <span className="flex items-center gap-2 py-1.5 text-muted">
+      {no != null && <span className="w-4 shrink-0">{no}</span>}
+      {kind === 'time' ? formatAmount(kind, p.reps) : `${formatLoad(kind, p.weight, unit)} × ${p.reps}`}
+    </span>
+  )
+}
+
+/** Gesamtvolumen (bzw. -zeit) beider Trainings nebeneinander, links mit Veränderung und Pfeil */
+function TotalRow({ kind, unit, amounts, prev }: { kind: LoadKind; unit: 'kg' | 'lbs'; amounts: number[]; prev: { amounts: number[] } }) {
+  const total = amounts.reduce((a, b) => a + b, 0)
+  const prevTotal = prev.amounts.reduce((a, b) => a + b, 0)
+  const fmt = (v: number) => (kind === 'time' ? `${formatNumber(v)} s` : `${formatNumber(Math.round(kgToDisplay(v, unit)))} ${unit}`)
+  const change = prevTotal > 0 ? (total - prevTotal) / prevTotal : null
+  return (
+    <div className={cmpGrid + ' mt-1.5 border-t border-surface-2 pt-2 text-sm'}>
+      <div>
+        <p className="text-[11px] font-bold tracking-wider text-muted uppercase">Gesamt{kind === 'time' ? 'zeit' : 'volumen'}</p>
+        <p className="flex items-center gap-1.5 font-bold text-accent">
+          {fmt(total)}
+          <Trend now={total} before={prevTotal} />
+          {change != null && Math.abs(change) >= 0.0005 && <span className={`text-xs font-semibold ${change > 0 ? 'text-success' : 'text-danger'}`}>{formatDelta(change)}</span>}
+        </p>
+      </div>
+      <div>
+        <p className="text-[11px] font-bold tracking-wider text-muted uppercase">Gesamt{kind === 'time' ? 'zeit' : 'volumen'}</p>
+        <p className="font-semibold text-muted">{fmt(prevTotal)}</p>
+      </div>
     </div>
   )
 }

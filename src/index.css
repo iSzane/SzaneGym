@@ -20,6 +20,7 @@
   --color-target: #8b93a1; /* Grau = Ziel */
   --color-success: #4ade80; /* Grün = erreicht */
   --color-warn: #fb923c; /* Orange = unter Ziel */
+  --color-danger: #f87171; /* Rot = Verschlechterung ggü. letztem Mal */
   --color-suggest: #60a5fa; /* Blau = Progressionsvorschlag */
   --color-accent: #4ade80;
 
