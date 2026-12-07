@@ -8,7 +8,7 @@ import { deleteCustomExercise, exerciseUsage } from '@/db/exercises'
 import { useSettings } from '@/db/settings'
 import { exerciseSeries } from '@/db/stats'
 import type { Exercise } from '@/db/types'
-import { formatNumber, kgToDisplay } from '@/lib/format'
+import { formatNumber, formatSet, kgToDisplay } from '@/lib/format'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { RecentSessions } from '@/features/workout/RecentSessions'
 
@@ -25,7 +25,9 @@ export function ExerciseDetailSheet({ exercise, onClose }: { exercise: Exercise 
   )
 
   const w = (kg: number) => `${formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)} ${unit}`
-  const series = info?.series ?? []
+  const series = info?.series.points ?? []
+  const kind = info?.series.kind ?? 'weight'
+  const metric = info?.series.metric ?? 'e1rm'
   const last = series[series.length - 1]
   const best = series.reduce<(typeof series)[number] | undefined>((a, b) => (!a || b.e1rm > a.e1rm ? b : a), undefined)
   const usage = info?.usage
@@ -46,13 +48,13 @@ export function ExerciseDetailSheet({ exercise, onClose }: { exercise: Exercise 
             <div className="grid grid-cols-2 gap-2 tabular-nums">
               <Tile
                 label="Zuletzt"
-                value={last && last.weight > 0 ? `${w(last.weight)} × ${last.reps}` : last ? `${last.reps} Wdh.` : '–'}
+                value={last ? formatSet(kind, last.weight, last.reps, unit) : '–'}
                 hint={last ? new Date(last.at).toLocaleDateString('de-DE') : 'noch nicht trainiert'}
               />
               <Tile
                 label="Bester Satz"
-                value={best && best.weight > 0 ? `${w(best.weight)} × ${best.reps}` : best ? `${best.reps} Wdh.` : '–'}
-                hint={best ? `1RM ≈ ${w(best.e1rm)}` : ''}
+                value={best ? formatSet(kind, best.weight, best.reps, unit) : '–'}
+                hint={best && metric === 'e1rm' ? `1RM ≈ ${w(best.e1rm)}` : ''}
               />
             </div>
             {series.length > 0 && (

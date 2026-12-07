@@ -1,5 +1,6 @@
 import type { PerformedSet } from '@/domain/progression'
-import { formatNumber, kgToDisplay } from '@/lib/format'
+import type { LoadKind } from '@/domain/load'
+import { formatLoad } from '@/lib/format'
 
 /** +3,1 % · −2,0 % · ±0 % */
 export function formatDelta(d: number): string {
@@ -17,12 +18,14 @@ export function formatDuration(ms: number): string {
 
 /**
  * Letztes Training einer Übung in einer Zeile:
- * „45 kg × 8 · 8 · 6“ (gleiches Gewicht) bzw. „45 × 8 · 47,5 × 6“ (wechselndes Gewicht) bzw. „8 · 8 · 6 Wdh.“ (Körpergewicht).
+ * „45 kg × 8 · 8 · 6“ (gleiches Gewicht) bzw. „45 × 8 · 47,5 × 6“ (wechselndes Gewicht) bzw. „8 · 8 · 6 Wdh.“ (Körpergewicht),
+ * „KG −20 kg × 8 · 8“ (unterstützt) und „45 · 40 s“ (Halteübung).
  */
-export function formatLastSets(sets: PerformedSet[], unit: 'kg' | 'lbs'): string {
+export function formatLastSets(sets: PerformedSet[], unit: 'kg' | 'lbs', kind: LoadKind = 'weight'): string {
   if (sets.length === 0) return ''
-  const w = (kg: number) => formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)
-  if (sets.every((x) => x.weight === 0)) return `${sets.map((x) => x.reps).join(' · ')} Wdh.`
-  if (sets.every((x) => x.weight === sets[0]!.weight)) return `${w(sets[0]!.weight)} ${unit} × ${sets.map((x) => x.reps).join(' · ')}`
-  return sets.map((x) => `${w(x.weight)} × ${x.reps}`).join(' · ')
+  const reps = sets.map((x) => x.reps).join(' · ')
+  if (kind === 'time') return `${reps} s`
+  if (sets.every((x) => x.weight === 0)) return `${reps} Wdh.`
+  if (sets.every((x) => x.weight === sets[0]!.weight)) return `${formatLoad(kind, sets[0]!.weight, unit)} × ${reps}`
+  return sets.map((x) => `${formatLoad(kind, x.weight, unit, true)} × ${x.reps}`).join(' · ')
 }

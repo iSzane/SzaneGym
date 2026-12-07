@@ -8,7 +8,7 @@ import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { createCustomExercise, updateCustomExercise } from '@/db/exercises'
 import { addExerciseToDay } from '@/db/plans'
-import { EQUIPMENT, MUSCLES, type Equipment, type Exercise, type ExerciseCategory, type Muscle } from '@/db/types'
+import { EQUIPMENT, MUSCLES, type Equipment, type Exercise, type ExerciseCategory, type ExerciseType, type Muscle } from '@/db/types'
 import { addExerciseToWorkout, getRunningWorkout, swapWorkoutExercise } from '@/db/workouts'
 import { formatNumber } from '@/lib/format'
 import { DEFAULT_WEIGHT_STEP, EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
@@ -45,6 +45,8 @@ function ExerciseForm({ existing }: { existing?: Exercise }) {
   const [equipment, setEquipment] = useState<Equipment>(existing?.equipment ?? 'machine')
   const [category, setCategory] = useState<ExerciseCategory>(existing?.category ?? 'compound')
   const [cue, setCue] = useState(existing?.cue ?? '')
+  // Körpergewichtsübungen: Wdh. oder Sekunden (Halteübung wie Plank)
+  const [timed, setTimed] = useState(existing?.type === 'time')
   const [step, setStep] = useState<number>(existing?.defaultWeightStep ?? DEFAULT_WEIGHT_STEP.machine)
   const [stepTouched, setStepTouched] = useState(!!existing)
 
@@ -57,7 +59,8 @@ function ExerciseForm({ existing }: { existing?: Exercise }) {
 
   const save = async () => {
     if (!valid) return
-    const input = { name, primaryMuscle: primary, secondaryMuscles: secondary, equipment, category, cue }
+    const type: ExerciseType = equipment === 'bodyweight' ? (timed ? 'time' : 'reps') : 'weight_reps'
+    const input = { name, primaryMuscle: primary, secondaryMuscles: secondary, equipment, category, cue, type }
     if (existing) {
       await updateCustomExercise(existing.id, { ...input, defaultWeightStep: step })
       toast('Gespeichert')
@@ -124,6 +127,18 @@ function ExerciseForm({ existing }: { existing?: Exercise }) {
           <Field label="Equipment">
             <Select value={equipment} options={EQUIPMENT.map((e) => [e, EQUIPMENT_LABELS[e]])} onChange={pickEquipment} />
           </Field>
+          {equipment === 'bodyweight' && (
+            <Field label="Erfassung">
+              <Select
+                value={timed ? 'time' : 'reps'}
+                options={[
+                  ['reps', 'Wiederholungen'],
+                  ['time', 'Sekunden (Halteübung)'],
+                ]}
+                onChange={(v) => setTimed(v === 'time')}
+              />
+            </Field>
+          )}
           <Field label="Art">
             <Select
               value={category}

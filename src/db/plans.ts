@@ -10,11 +10,13 @@ export async function defaultPlanExercise(
   db: SzaneGymDB = defaultDb,
 ): Promise<Omit<PlanExercise, 'id' | 'planDayId' | 'orderIndex'>> {
   const s = await getSettings(db)
+  const time = exercise.type === 'time'
   return {
     exerciseId: exercise.id,
     sets: 3,
-    repMin: 6,
-    repMax: 12,
+    // Halteübungen in Sekunden
+    repMin: time ? 30 : 6,
+    repMax: time ? 60 : 12,
     targetRir: 1,
     restSeconds: exercise.category === 'compound' ? s.restCompoundSeconds : s.restIsolationSeconds,
     weightStep: exercise.defaultWeightStep,

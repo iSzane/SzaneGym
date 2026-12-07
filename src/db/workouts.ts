@@ -5,6 +5,7 @@ import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, 
 import { defaultPlanExercise, getDayExercises } from './plans'
 import { newId } from '@/lib/id'
 import { dismissedSuggestion, e1rm, suggestNext, type PerformedSet, type ProgressionParams, type Suggestion } from '@/domain/progression'
+import { bodyweightAt, effectiveLoad, loadKind, warmupTargets, type LoadKind } from '@/domain/load'
 
 export interface ExerciseSession {
   workout: Workout
@@ -52,6 +53,25 @@ export function progressionParams(
   }
 }
 
+/** Übungsart und Körpergewicht zum Zeitpunkt `at` – für Vorschläge und Auswertungen */
+export interface LoadContext {
+  kind: LoadKind
+  bodyweight: number | undefined
+}
+
+export async function loadContext(exercise: Exercise | undefined, at: number, db: SzaneGymDB = defaultDb): Promise<LoadContext> {
+  const kind = loadKind(exercise)
+  const bodyweight = kind === 'bodyweight' ? bodyweightAt(await db.bodyEntries.toArray(), at) : undefined
+  return { kind, bodyweight }
+}
+
+/** Zusätzliche Progressions-Parameter je Übungsart */
+export function kindParams(ctx: LoadContext): Partial<ProgressionParams> {
+  if (ctx.kind === 'time') return { repStep: 5 }
+  if (ctx.kind === 'bodyweight') return { loadOffset: ctx.bodyweight ?? 0 }
+  return {}
+}
+
 export interface PlannedExercise {
   pe: PlanExercise
   exercise: Exercise | undefined
@@ -66,10 +86,11 @@ export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = def
   return Promise.all(
     pes.map(async (pe, i) => {
       const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
+      const ctx = await loadContext(exs[i], Date.now(), db)
       return {
         pe,
         exercise: exs[i],
-        suggestion: suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], progressionParams(pe)),
+        suggestion: suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx) }),
         last: last?.sets ?? [],
       }
     }),
@@ -83,7 +104,7 @@ export async function getRunningWorkout(db: SzaneGymDB = defaultDb): Promise<Wor
 /** Plan-Vorgaben einer Übung (aus dem Plan oder Standardwerte) */
 type ExerciseSpec = Pick<
   PlanExercise,
-  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup'
+  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets'
 >
 
 /** Baut Übung + Sätze für ein Training inkl. Vorschlag aus der Historie. */
@@ -96,7 +117,8 @@ async function buildWorkoutExercise(
   db: SzaneGymDB,
 ): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }> {
   const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
-  const suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], progressionParams(spec))
+  const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
+  const suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx) })
   const weId = newId()
   const we: WorkoutExercise = {
     id: weId,
@@ -117,14 +139,23 @@ async function buildWorkoutExercise(
     restSeconds: spec.restSeconds,
     weightStep: spec.weightStep,
   }
-  const sets: WorkoutSet[] = suggestion.targetReps.map((reps, j) => ({
+  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep).map((t, j) => ({
     id: newId(),
     workoutExerciseId: weId,
     orderIndex: j,
+    setType: 'warmup',
+    targetWeight: t.weight,
+    targetReps: t.reps,
+  }))
+  const working: WorkoutSet[] = suggestion.targetReps.map((reps, j) => ({
+    id: newId(),
+    workoutExerciseId: weId,
+    orderIndex: warmups.length + j,
     setType: 'working',
     targetWeight: suggestion.weight,
     targetReps: reps,
   }))
+  const sets = [...warmups, ...working]
   return { we, sets }
 }
 
@@ -192,6 +223,7 @@ export async function swapWorkoutExercise(workoutExerciseId: string, newExercise
     repMax: we.repMax ?? base.repMax,
     restSeconds: we.restSeconds ?? base.restSeconds,
     supersetGroup: we.supersetGroup,
+    warmupSets: sets.filter((s) => s.setType === 'warmup').length,
     notes: '',
   }
   const built = await buildWorkoutExercise(we.workoutId, we.orderIndex, spec, undefined, workout?.startedAt ?? Date.now(), db)
@@ -268,6 +300,9 @@ export async function addSet(workoutExerciseId: string, db: SzaneGymDB = default
 export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
   const sets = await getExerciseSets(workoutExerciseId, db)
   const first = sets.find((s) => s.setType === 'working')
+  const we = await db.workoutExercises.get(workoutExerciseId)
+  const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
+  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5)
   await db.transaction('rw', db.workoutSets, async () => {
     await Promise.all(sets.map((s) => db.workoutSets.update(s.id, { orderIndex: s.orderIndex + 1 })))
     await db.workoutSets.add({
@@ -275,8 +310,8 @@ export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = d
       workoutExerciseId,
       orderIndex: 0,
       setType: 'warmup',
-      targetWeight: first?.targetWeight != null ? Math.round(first.targetWeight * 0.5 * 2) / 2 : undefined,
-      targetReps: 10,
+      targetWeight: target?.weight,
+      targetReps: target?.reps ?? 10,
     })
   })
 }
@@ -291,7 +326,9 @@ export async function dismissSuggestion(workoutExerciseId: string, db: SzaneGymD
   if (!we) return
   const workout = await db.workouts.get(we.workoutId)
   const [last] = await exerciseHistory(we.exerciseId, db, { before: workout?.startedAt, limit: 1 })
-  const s = dismissedSuggestion(last?.sets ?? [], paramsFromSnapshot(we, (await getExerciseSets(we.id, db)).length))
+  const ctx = await loadContext(await db.exercises.get(we.exerciseId), workout?.startedAt ?? Date.now(), db)
+  const working = (await getExerciseSets(we.id, db)).filter((x) => x.setType === 'working').length
+  const s = dismissedSuggestion(last?.sets ?? [], { ...paramsFromSnapshot(we, working), ...kindParams(ctx) })
   await applyTargets(we.id, s.weight, s.targetReps, db)
   await db.workoutExercises.update(we.id, { suggestionAccepted: false })
 }
@@ -304,8 +341,17 @@ export async function acceptSuggestion(workoutExerciseId: string, db: SzaneGymDB
 }
 
 async function applyTargets(weId: string, weight: number | undefined, reps: number[], db: SzaneGymDB) {
-  const working = (await getExerciseSets(weId, db)).filter((s) => s.setType === 'working' && !s.completedAt)
-  const all = (await getExerciseSets(weId, db)).filter((s) => s.setType === 'working')
+  const sets = await getExerciseSets(weId, db)
+  const working = sets.filter((s) => s.setType === 'working' && !s.completedAt)
+  const all = sets.filter((s) => s.setType === 'working')
+  // Offene Aufwärmsätze passend zum neuen Arbeitsgewicht neu berechnen
+  const warmups = sets.filter((s) => s.setType === 'warmup')
+  if (warmups.some((s) => !s.completedAt)) {
+    const we = await db.workoutExercises.get(weId)
+    const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
+    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5)
+    await Promise.all(warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight }))))
+  }
   await Promise.all(
     working.map((s) => {
       const idx = all.findIndex((x) => x.id === s.id)
@@ -338,7 +384,8 @@ export interface FinishResult {
  * neue Rekorde gespeichert. Ohne einen einzigen erledigten Satz wird das Training gelöscht (→ null).
  */
 export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultDb): Promise<FinishResult | null> {
-  return db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords], async () => {
+  return db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords, db.exercises, db.bodyEntries], async () => {
+    const workout = await db.workouts.get(workoutId)
     const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
     let completed = 0
     let newRecords = 0
@@ -352,7 +399,7 @@ export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultD
         continue
       }
       completed += done.length
-      if (await updateRecords(we.exerciseId, done, db)) newRecords++
+      if (await updateRecords(we.exerciseId, done, workout?.startedAt ?? Date.now(), db)) newRecords++
     }
     if (completed === 0) {
       await db.workoutExercises.where('workoutId').equals(workoutId).delete()
@@ -364,18 +411,30 @@ export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultD
   })
 }
 
+/** Rekordwerte eines Satzes: geschätztes 1RM und bewegte Last (bei Körpergewicht inkl. Körpergewicht) */
+function recordCandidates(ctx: LoadContext): ['e1rm' | 'max_weight', (s: WorkoutSet) => number][] {
+  const load = (s: WorkoutSet) => effectiveLoad(ctx.kind, s.actualWeight, ctx.bodyweight)
+  return [
+    ['e1rm', (s) => e1rm(load(s), s.actualReps!)],
+    ['max_weight', load],
+  ]
+}
+
+/** Sätze, die für Rekorde zählen: erledigte Arbeitssätze mit Wdh. und bewegter Last (Halteübungen haben keine Rekorde) */
+function recordSets(sets: WorkoutSet[], ctx: LoadContext): WorkoutSet[] {
+  if (ctx.kind === 'time') return []
+  return sets.filter((s) => s.completedAt && s.setType === 'working' && s.actualReps && effectiveLoad(ctx.kind, s.actualWeight, ctx.bodyweight) > 0)
+}
+
 /** Speichert neue Rekorde (geschätztes 1RM, Maximalgewicht). true = mindestens ein neuer Rekord. */
-async function updateRecords(exerciseId: string, sets: WorkoutSet[], db: SzaneGymDB): Promise<boolean> {
-  const working = sets.filter((s) => s.setType === 'working' && s.actualReps && s.actualWeight)
+async function updateRecords(exerciseId: string, sets: WorkoutSet[], at: number, db: SzaneGymDB): Promise<boolean> {
+  const ctx = await loadContext(await db.exercises.get(exerciseId), at, db)
+  const working = recordSets(sets, ctx)
   if (working.length === 0) return false
   const existing = await db.personalRecords.where('exerciseId').equals(exerciseId).toArray()
   const best = (type: 'e1rm' | 'max_weight') => Math.max(0, ...existing.filter((r) => r.type === type).map((r) => r.value))
   let improved = false
-  const candidates: ['e1rm' | 'max_weight', (s: WorkoutSet) => number][] = [
-    ['e1rm', (s) => e1rm(s.actualWeight!, s.actualReps!)],
-    ['max_weight', (s) => s.actualWeight!],
-  ]
-  for (const [type, value] of candidates) {
+  for (const [type, value] of recordCandidates(ctx)) {
     const top = working.reduce((a, b) => (value(b) > value(a) ? b : a))
     const v = Math.round(value(top) * 100) / 100
     // Erstes Training einer Übung zählt nicht als Rekord, wird aber als Basis gespeichert
@@ -394,18 +453,14 @@ export async function rebuildRecords(exerciseId: string, db: SzaneGymDB = defaul
   const ended = new Map(workouts.filter((w): w is Workout => !!w?.endedAt).map((w) => [w.id, w]))
   const ordered = wes.filter((we) => ended.has(we.workoutId)).sort((x, y) => ended.get(x.workoutId)!.startedAt - ended.get(y.workoutId)!.startedAt)
 
+  const exercise = await db.exercises.get(exerciseId)
   const best = { e1rm: 0, max_weight: 0 }
   const records: PersonalRecord[] = []
   for (const we of ordered) {
-    const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()).filter(
-      (x) => x.completedAt && x.setType === 'working' && x.actualReps && x.actualWeight,
-    )
+    const ctx = await loadContext(exercise, ended.get(we.workoutId)!.startedAt, db)
+    const sets = recordSets(await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray(), ctx)
     if (sets.length === 0) continue
-    const candidates: ['e1rm' | 'max_weight', (x: WorkoutSet) => number][] = [
-      ['e1rm', (x) => e1rm(x.actualWeight!, x.actualReps!)],
-      ['max_weight', (x) => x.actualWeight!],
-    ]
-    for (const [type, value] of candidates) {
+    for (const [type, value] of recordCandidates(ctx)) {
       const top = sets.reduce((p, q) => (value(q) > value(p) ? q : p))
       const v = Math.round(value(top) * 100) / 100
       if (v > best[type]) {
@@ -453,6 +508,7 @@ export interface NextSuggestion {
   workoutExerciseId: string
   exerciseId: string
   name: string
+  kind: LoadKind
   suggestion: Suggestion
 }
 
@@ -469,12 +525,12 @@ export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaul
     if (sessions[0]?.workout.id !== workoutId) continue
     const pe = we.planExerciseId ? await db.planExercises.get(we.planExerciseId) : undefined
     const doneCount = sessions[0].sets.length
-    const suggestion = suggestNext(
-      sessions[0].sets,
-      sessions[1]?.sets ?? [],
-      paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
-    )
-    result.push({ workoutExerciseId: we.id, exerciseId: we.exerciseId, name: exs[i]?.name ?? '?', suggestion })
+    const ctx = await loadContext(exs[i], sessions[0].workout.startedAt, db)
+    const suggestion = suggestNext(sessions[0].sets, sessions[1]?.sets ?? [], {
+      ...paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
+      ...kindParams(ctx),
+    })
+    result.push({ workoutExerciseId: we.id, exerciseId: we.exerciseId, name: exs[i]?.name ?? '?', kind: ctx.kind, suggestion })
   }
   return result
 }

@@ -10,7 +10,8 @@ import { getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import { DAY_MS, dayLabel, lastDoneAt, periodStats, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
 import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
-import { formatNumber, formatReps, kgToDisplay } from '@/lib/format'
+import { formatLoad, formatRepRange } from '@/lib/format'
+import { loadKind } from '@/domain/load'
 import { formatDelta, formatLastSets } from '@/features/workout/formatStats'
 import { useNow } from '@/features/workout/restTimer'
 
@@ -209,16 +210,16 @@ export function TrainingPage() {
                         <span className="w-[18px] text-xs font-semibold text-muted">{i + 1}</span>
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate text-sm font-medium">{exercise?.name ?? '?'}</span>
-                          <span className="truncate text-[11px] text-muted">{last.length ? `Zuletzt ${formatLastSets(last, unit)}` : 'Noch nicht trainiert'}</span>
+                          <span className="truncate text-[11px] text-muted">{last.length ? `Zuletzt ${formatLastSets(last, unit, loadKind(exercise))}` : 'Noch nicht trainiert'}</span>
                         </span>
                         <span className="flex shrink-0 flex-col items-end">
                           <span className={`text-[13px] font-bold ${up ? 'text-suggest' : down ? 'text-warn' : ''}`}>
-                            {suggestion.weight != null ? `${formatNumber(kgToDisplay(suggestion.weight, unit))} ${unit}` : '–'}
+                            {loadKind(exercise) === 'time' ? `${suggestion.targetReps[0] ?? pe.repMin} s` : formatLoad(loadKind(exercise), suggestion.weight, unit)}
                             {up && ' ↑'}
                             {down && ' ↓'}
                           </span>
                           <span className="text-[11px] text-muted">
-                            {pe.sets}×{formatReps(pe.repMin, pe.repMax)}
+                            {pe.sets}×{formatRepRange(loadKind(exercise), pe.repMin, pe.repMax)}
                           </span>
                         </span>
                       </li>

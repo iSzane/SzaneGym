@@ -8,7 +8,8 @@ import { SortableList } from '@/components/ui/SortableList'
 import { db } from '@/db/db'
 import { deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayShortLabel } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import { formatReps, formatRest, formatWeight } from '@/lib/format'
+import { formatLoad, formatRepRange, formatRest } from '@/lib/format'
+import { loadKind } from '@/domain/load'
 import { exerciseHistory } from '@/db/workouts'
 import { dayLabel, dayShortLabel, lastDoneAt, relativeDayLong } from '@/db/stats'
 import { formatLastSets } from '@/features/workout/formatStats'
@@ -89,13 +90,14 @@ export function DayEditorPage() {
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-semibold">{r.exercise?.name ?? 'Unbekannte Übung'}</span>
                     <span className="truncate text-[11px] text-muted">
-                      {r.sets} × {formatReps(r.repMin, r.repMax)}
+                      {r.warmupSets ? `${r.warmupSets} Aufw. + ` : ''}
+                      {r.sets} × {formatRepRange(loadKind(r.exercise), r.repMin, r.repMax)}
                       {settings?.showRir && ` · RIR ${r.targetRir}`} · {formatRest(r.restSeconds)}
                       {r.notes && ` · ${r.notes}`}
                     </span>
-                    <span className="truncate text-[11px] text-muted/80">{r.last.length ? `Zuletzt ${formatLastSets(r.last, unit)}` : 'Noch nicht trainiert'}</span>
+                    <span className="truncate text-[11px] text-muted/80">{r.last.length ? `Zuletzt ${formatLastSets(r.last, unit, loadKind(r.exercise))}` : 'Noch nicht trainiert'}</span>
                   </span>
-                  <span className="shrink-0 text-[13px] font-bold">{r.startWeight != null ? formatWeight(r.startWeight, unit) : ''}</span>
+                  <span className="shrink-0 text-[13px] font-bold">{r.startWeight != null && loadKind(r.exercise) !== 'time' ? formatLoad(loadKind(r.exercise), r.startWeight, unit) : ''}</span>
                 </button>
               </div>
             )}

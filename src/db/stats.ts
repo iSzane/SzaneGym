@@ -3,7 +3,7 @@ import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
 import type { Muscle, Workout, WorkoutSet } from './types'
 import { MUSCLES } from './types'
-import { e1rm } from '@/domain/progression'
+import { bodyweightAt, effectiveLoad, loadKind, scoreMetric, setScore, type LoadKind, type ScoreMetric } from '@/domain/load'
 
 export const DAY_MS = 86_400_000
 
@@ -18,8 +18,9 @@ export interface WorkoutSummary {
   delta: number | null
 }
 
-const bestE1rm = (sets: WorkoutSet[]) =>
-  Math.max(0, ...sets.filter((s) => s.setType === 'working' && s.actualReps).map((s) => e1rm(s.actualWeight ?? 0, s.actualReps!)))
+/** Bester Leistungswert der Arbeitssätze (1RM, Wdh. oder Sekunden – je nach Übung) */
+const bestScore = (sets: WorkoutSet[], metric: ScoreMetric, kind: LoadKind, bw: number | undefined) =>
+  Math.max(0, ...sets.filter((s) => s.setType === 'working' && s.actualReps).map((s) => setScore(metric, kind, s.actualWeight, s.actualReps!, bw)))
 
 /**
  * Zusammenfassungen aller abgeschlossenen Trainings, neueste zuerst.
@@ -30,6 +31,9 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
   const wes = await db.workoutExercises.toArray()
   const sets = await db.workoutSets.toArray()
   const records = await db.personalRecords.toArray()
+  const exercises = new Map((await db.exercises.toArray()).map((e) => [e.id, e]))
+  const body = await db.bodyEntries.toArray()
+  const hasBw = body.some((b) => b.weight != null)
 
   const setsByWe = new Map<string, WorkoutSet[]>()
   for (const s of sets) {
@@ -50,7 +54,7 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
     }
   }
 
-  const lastBest = new Map<string, number>() // exerciseId → bestes e1RM des letzten Trainings
+  const lastBest = new Map<string, number>() // exerciseId → bester Leistungswert des letzten Trainings
   const result: WorkoutSummary[] = []
   for (const w of workouts) {
     const own = wes.filter((we) => we.workoutId === w.id)
@@ -58,12 +62,15 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
     let setCount = 0
     let recordCount = 0
     const deltas: number[] = []
+    const bw = hasBw ? bodyweightAt(body, w.startedAt) : undefined
     for (const we of own) {
       const done = setsByWe.get(we.id) ?? []
+      const kind = loadKind(exercises.get(we.exerciseId))
       setCount += done.length
-      for (const s of done) if (s.setType !== 'warmup') volume += (s.actualWeight ?? 0) * (s.actualReps ?? 0)
+      // Volumen = bewegte Last × Wdh. (Körpergewicht inkl. Körpergewicht, Halteübungen zählen nicht)
+      for (const s of done) if (s.setType !== 'warmup') volume += effectiveLoad(kind, s.actualWeight, bw) * (kind === 'time' ? 0 : (s.actualReps ?? 0))
       if (done.some((s) => recordSetIds.has(s.id) && !firstRecordIds.has(s.id))) recordCount++
-      const best = bestE1rm(done)
+      const best = bestScore(done, scoreMetric(kind, hasBw), kind, bw)
       const prev = lastBest.get(we.exerciseId)
       if (best > 0) {
         if (prev) deltas.push(best / prev - 1)
@@ -160,8 +167,18 @@ export interface SeriesPoint {
   reps: number
 }
 
-/** Bestes e1RM je Training für eine Übung, chronologisch. */
-export async function exerciseSeries(exerciseId: string, db: SzaneGymDB = defaultDb): Promise<SeriesPoint[]> {
+export interface ExerciseSeries {
+  kind: LoadKind
+  /** Was `SeriesPoint.e1rm` misst: geschätztes 1RM, Wdh. (Körpergewicht ohne Gewichtseintrag) oder Sekunden */
+  metric: ScoreMetric
+  points: SeriesPoint[]
+}
+
+/** Bester Leistungswert je Training für eine Übung, chronologisch. `weight` ist das eingetragene Gewicht (bei Körpergewicht: Zusatz). */
+export async function exerciseSeries(exerciseId: string, db: SzaneGymDB = defaultDb): Promise<ExerciseSeries> {
+  const kind = loadKind(await db.exercises.get(exerciseId))
+  const body = kind === 'bodyweight' ? await db.bodyEntries.toArray() : []
+  const metric = scoreMetric(kind, body.some((x) => x.weight != null))
   const wes = await db.workoutExercises.where('exerciseId').equals(exerciseId).toArray()
   const workouts = await db.workouts.bulkGet(wes.map((we) => we.workoutId))
   const points: SeriesPoint[] = []
@@ -172,15 +189,19 @@ export async function exerciseSeries(exerciseId: string, db: SzaneGymDB = defaul
       (s) => s.completedAt && s.setType === 'working' && s.actualReps,
     )
     if (!sets.length) continue
-    const top = sets.reduce((a, b) => (e1rm(b.actualWeight ?? 0, b.actualReps!) > e1rm(a.actualWeight ?? 0, a.actualReps!) ? b : a))
-    points.push({ at: w.startedAt, e1rm: e1rm(top.actualWeight ?? 0, top.actualReps!), weight: top.actualWeight ?? 0, reps: top.actualReps! })
+    const bw = kind === 'bodyweight' ? bodyweightAt(body, w.startedAt) : undefined
+    const score = (x: WorkoutSet) => setScore(metric, kind, x.actualWeight, x.actualReps!, bw)
+    const top = sets.reduce((p, q) => (score(q) > score(p) ? q : p))
+    points.push({ at: w.startedAt, e1rm: score(top), weight: top.actualWeight ?? 0, reps: top.actualReps! })
   }
-  return points.sort((a, b) => a.at - b.at)
+  return { kind, metric, points: points.sort((x, y) => x.at - y.at) }
 }
 
 export interface ExerciseOverview {
   exerciseId: string
   name: string
+  kind: LoadKind
+  metric: ScoreMetric
   sessions: number
   lastAt: number
   best: SeriesPoint
@@ -195,21 +216,23 @@ export async function exerciseOverviews(db: SzaneGymDB = defaultDb): Promise<Exe
   const exs = await db.exercises.bulkGet(ids)
   const out: ExerciseOverview[] = []
   for (const [i, id] of ids.entries()) {
-    const series = await exerciseSeries(id, db)
+    const { kind, metric, points: series } = await exerciseSeries(id, db)
     if (!series.length) continue
     const first = series[0]!
     const last = series[series.length - 1]!
     out.push({
       exerciseId: id,
       name: exs[i]?.name ?? '?',
+      kind,
+      metric,
       sessions: series.length,
       lastAt: last.at,
-      best: series.reduce((a, b) => (b.e1rm > a.e1rm ? b : a)),
+      best: series.reduce((p, q) => (q.e1rm > p.e1rm ? q : p)),
       last,
       change: series.length > 1 && first.e1rm > 0 ? last.e1rm / first.e1rm - 1 : null,
     })
   }
-  return out.sort((a, b) => b.lastAt - a.lastAt)
+  return out.sort((x, y) => y.lastAt - x.lastAt)
 }
 
 /** Montag 00:00 der aktuellen Woche */

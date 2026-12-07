@@ -22,17 +22,20 @@ import {
   removeWorkoutExercise,
 } from '@/db/workouts'
 import type { PerformedSet } from '@/domain/progression'
-import { displayStep, displayToKg, formatNumber, formatReps, formatRest, kgToDisplay } from '@/lib/format'
+import { displayStep, displayToKg, formatLoad, formatNumber, formatRepRange, formatRest, kgToDisplay } from '@/lib/format'
+import { formatLastSets } from './formatStats'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { useNow, useRestTimer, useWakeLock } from './restTimer'
 import { RecentSessions } from './RecentSessions'
+import { bodyweightAt, effectiveLoad, loadKind, minWeight, type LoadKind } from '@/domain/load'
 
 interface Row {
   we: WorkoutExercise
   exercise: Exercise | undefined
   sets: WorkoutSet[]
   last: PerformedSet[]
+  kind: LoadKind
 }
 
 export function WorkoutPage() {
@@ -57,9 +60,11 @@ export function WorkoutPage() {
         exercise: exs[i],
         sets: await getExerciseSets(we.id),
         last: (await exerciseHistory(we.exerciseId, db, { before: workout.startedAt, limit: 1 }))[0]?.sets ?? [],
+        kind: loadKind(exs[i]),
       })),
     )
-    return { workout, rows }
+    const bodyweight = bodyweightAt(await db.bodyEntries.toArray(), workout.startedAt)
+    return { workout, rows, bodyweight }
   }, [])
 
   useWakeLock(!!data)
@@ -69,13 +74,19 @@ export function WorkoutPage() {
   }, [data, navigate])
 
   if (!data) return null
-  const { workout, rows } = data
+  const { workout, rows, bodyweight } = data
   const unit = settings?.unit ?? 'kg'
   const isDone = (r: Row) => r.sets.length > 0 && r.sets.every((s) => s.completedAt)
   const firstOpen = rows.find((r) => !isDone(r))
   const current = rows.find((r) => r.we.id === currentId) ?? firstOpen ?? rows[rows.length - 1]
   const volume = rows.reduce(
-    (a, r) => a + r.sets.filter((s) => s.completedAt && s.setType !== 'warmup').reduce((b, s) => b + (s.actualWeight ?? 0) * (s.actualReps ?? 0), 0),
+    (a, r) =>
+      a +
+      (r.kind === 'time'
+        ? 0
+        : r.sets
+            .filter((s) => s.completedAt && s.setType !== 'warmup')
+            .reduce((b, s) => b + effectiveLoad(r.kind, s.actualWeight, bodyweight) * (s.actualReps ?? 0), 0)),
     0,
   )
   const openSets = rows.reduce((a, r) => a + r.sets.filter((s) => !s.completedAt).length, 0)
@@ -171,7 +182,7 @@ export function WorkoutPage() {
                   <span className="shrink-0 text-xs text-muted">
                     {done > 0
                       ? `${done}/${r.sets.length}`
-                      : `${working.length} × ${formatReps(r.we.repMin ?? 0, r.we.repMax ?? 0)}${w != null ? ` · ${formatNumber(kgToDisplay(w, unit))} ${unit}` : ''}`}
+                      : `${working.length} × ${formatRepRange(r.kind, r.we.repMin ?? 0, r.we.repMax ?? 0)}${r.kind === 'time' ? '' : r.kind === 'bodyweight' ? ` · ${formatLoad(r.kind, w, unit)}` : w != null ? ` · ${formatNumber(kgToDisplay(w, unit))} ${unit}` : ''}`}
                   </span>
                 </button>
               )
@@ -235,7 +246,7 @@ function ExerciseCard({
   onExerciseFinished: () => void
   onSkip: () => void
 }) {
-  const { we, exercise, sets, last } = row
+  const { we, exercise, sets, last, kind } = row
   const unit = settings?.unit ?? 'kg'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -244,12 +255,23 @@ function ExerciseCard({
   const navigate = useNavigate()
   const untouched = sets.every((s) => !s.completedAt)
   const active = sets.find((s) => s.id === selectedId) ?? sets.find((s) => !s.completedAt)
-  const w = (kg: number | undefined) => (kg == null ? '–' : formatNumber(kgToDisplay(kg, unit)))
+  const w = (kg: number | undefined) => formatLoad(kind, kg, unit, true)
   let workingNo = 0
 
-  const lastText = last.length ? `${w(last[0]!.weight)} × ${last.map((s) => s.reps).join(' · ')}` : null
+  const lastText = last.length ? formatLastSets(last, unit, kind) : null
   const showBanner = we.suggestionType === 'weight_up' || we.suggestionType === 'weight_down'
   const up = we.suggestionType === 'weight_up'
+  // Bei Körpergewicht heißt „Gewicht erhöhen“ je nach Vorzeichen: weniger Unterstützung bzw. mehr Zusatzgewicht
+  const changeText =
+    kind === 'bodyweight'
+      ? up
+        ? (we.suggestionWeight ?? 0) <= 0
+          ? 'Weniger Unterstützung'
+          : 'Mehr Zusatzgewicht'
+        : (we.previousWeight ?? 0) <= 0
+          ? 'Mehr Unterstützung'
+          : 'Weniger Zusatzgewicht'
+      : `Gewicht ${up ? 'erhöhen' : 'senken'}`
 
   const onComplete = async (set: WorkoutSet, weight: number | undefined, reps: number, rir: number | undefined) => {
     const wasDone = !!set.completedAt
@@ -269,7 +291,8 @@ function ExerciseCard({
           <h2 className="text-[19px] leading-tight font-extrabold tracking-tight">{exercise?.name ?? 'Übung'}</h2>
           <p className="mt-0.5 text-xs text-muted">
             {exercise ? `${MUSCLE_LABELS[exercise.primaryMuscle]} · ${EQUIPMENT_LABELS[exercise.equipment]} · ` : ''}
-            {formatReps(we.repMin ?? 0, we.repMax ?? 0)} Wdh. · Pause {formatRest(we.restSeconds ?? 120)}
+            {formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)}
+            {kind === 'time' ? '' : ' Wdh.'} · Pause {formatRest(we.restSeconds ?? 120)}
           </p>
           {we.notes && <p className="mt-1 text-xs text-text/80">📝 {we.notes}</p>}
         </div>
@@ -301,8 +324,8 @@ function ExerciseCard({
           <div className="min-w-0 flex-1">
             <div className={`text-sm font-bold ${up ? 'text-blue-300' : 'text-orange-300'}`}>
               {we.suggestionAccepted === false
-                ? `Bei ${w(we.previousWeight)} ${unit} bleiben`
-                : `Gewicht ${up ? 'erhöhen' : 'senken'}: ${w(we.suggestionWeight)} ${unit}`}
+                ? `Bei ${formatLoad(kind, we.previousWeight, unit)} bleiben`
+                : `${changeText}: ${formatLoad(kind, we.suggestionWeight, unit)}`}
             </div>
             <div className="truncate text-[11px] text-muted">
               {lastText ? `Letztes Mal ${lastText}` : ''}
@@ -324,12 +347,12 @@ function ExerciseCard({
           {we.suggestionType === 'reps_up' && <ArrowUp className="size-3.5 text-suggest" strokeWidth={2.5} />}
           {lastText ? (
             <>
-              {we.suggestionType === 'reps_up' && <span className="font-semibold text-suggest">Wdh. steigern</span>}
+              {we.suggestionType === 'reps_up' && <span className="font-semibold text-suggest">{kind === 'time' ? 'Zeit steigern' : 'Wdh. steigern'}</span>}
               {we.suggestionType === 'reps_up' && ' · '}
               Letztes Mal {lastText}
             </>
           ) : (
-            'Erstes Mal – taste dich ans Arbeitsgewicht heran.'
+            kind === 'weight' ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran.' : 'Erstes Mal – schau, was geht.'
           )}
         </p>
       )}
@@ -337,15 +360,15 @@ function ExerciseCard({
       <div className="grid grid-cols-[34px_64px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-1.5 px-0.5 text-[10px] font-bold tracking-wider text-muted">
         <span>SATZ</span>
         <span>ZIEL</span>
-        <span className="text-center">{unit.toUpperCase()}</span>
-        <span className="text-center">WDH</span>
+        <span className="text-center">{kind === 'time' ? '' : kind === 'bodyweight' ? 'KG ±' : unit.toUpperCase()}</span>
+        <span className="text-center">{kind === 'time' ? 'SEK' : 'WDH'}</span>
         <span />
       </div>
 
       <div className="space-y-1">
         {sets.map((s) => {
           const label = s.setType === 'warmup' ? 'W' : String(++workingNo)
-          const target = `${w(s.targetWeight)} × ${s.targetReps ?? '–'}`
+          const target = kind === 'time' ? `${s.targetReps ?? '–'} s` : `${w(s.targetWeight)} × ${s.targetReps ?? '–'}`
           if (s === active) {
             return (
               <ActiveSetRow
@@ -355,6 +378,7 @@ function ExerciseCard({
                 target={target}
                 step={displayStep(we.weightStep || 2.5, unit)}
                 unit={unit}
+                kind={kind}
                 showRir={settings?.showRir ?? true}
                 onComplete={(weight, reps, rir) => void onComplete(s, weight, reps, rir)}
               />
@@ -432,6 +456,7 @@ function ActiveSetRow({
   target,
   step,
   unit,
+  kind,
   showRir,
   onComplete,
 }: {
@@ -440,13 +465,19 @@ function ActiveSetRow({
   target: string
   step: number
   unit: Settings['unit']
+  kind: LoadKind
   showRir: boolean
   onComplete: (weight: number | undefined, reps: number, rir: number | undefined) => void
 }) {
   const [weight, setWeight] = useState(set.actualWeight ?? set.targetWeight ?? 0)
   const [reps, setReps] = useState(set.actualReps ?? set.targetReps ?? 8)
   const [rir, setRir] = useState<number | undefined>(set.rir)
-  const round = (n: number) => Math.max(0, Math.round(n * 100) / 100)
+  const minDisplay = kgToDisplay(minWeight(kind), unit)
+  const round = (n: number) => Math.max(minDisplay, Math.round(n * 100) / 100)
+  const repStep = kind === 'time' ? 5 : 1
+  const display = kgToDisplay(weight, unit)
+  // Körpergewicht: 0 = nur Körpergewicht, + = Zusatzgewicht, − = Unterstützung (Antippen wechselt das Vorzeichen)
+  const bwLabel = display === 0 ? 'NUR KG' : display > 0 ? `+ ${unit.toUpperCase()} ZUSATZ` : `${unit.toUpperCase()} UNTERST.`
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -460,21 +491,35 @@ function ActiveSetRow({
         <span className="text-xs text-muted">Ziel {target}</span>
       </div>
       <div className="flex items-center gap-2">
+        {kind !== 'time' && (
         <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Gewicht">
-          <button className={btn} onClick={() => setWeight(displayToKg(round(kgToDisplay(weight, unit) - step), unit))} aria-label="Gewicht verringern">−</button>
+          <button className={btn} onClick={() => setWeight(displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">−</button>
           <span className="flex flex-col items-center leading-none">
-            <NumberInput label="Gewicht" decimal max={1000} value={kgToDisplay(weight, unit)} onChange={(v) => setWeight(displayToKg(v, unit))} className="h-7 w-16 text-xl font-extrabold" />
-            <span className="mt-0.5 text-[10px] font-bold text-muted">{unit.toUpperCase()}</span>
+            <NumberInput label="Gewicht" decimal min={minDisplay} max={1000} value={display} onChange={(v) => setWeight(displayToKg(v, unit))} className="h-7 w-16 text-xl font-extrabold" />
+            {kind === 'bodyweight' ? (
+              <button
+                type="button"
+                onClick={() => setWeight(-weight)}
+                disabled={display === 0}
+                className="mt-0.5 text-[10px] font-bold whitespace-nowrap text-muted"
+                aria-label="Zusatz bzw. Unterstützung umschalten"
+              >
+                {bwLabel}
+              </button>
+            ) : (
+              <span className="mt-0.5 text-[10px] font-bold text-muted">{unit.toUpperCase()}</span>
+            )}
           </span>
-          <button className={btn} onClick={() => setWeight(displayToKg(round(kgToDisplay(weight, unit) + step), unit))} aria-label="Gewicht erhöhen">+</button>
+          <button className={btn} onClick={() => setWeight(displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">+</button>
         </div>
+        )}
         <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Wiederholungen">
-          <button className={btn} onClick={() => setReps(Math.max(0, reps - 1))} aria-label="Wiederholungen verringern">−</button>
+          <button className={btn} onClick={() => setReps(Math.max(0, reps - repStep))} aria-label={kind === 'time' ? 'Sekunden verringern' : 'Wiederholungen verringern'}>−</button>
           <span className="flex flex-col items-center leading-none">
-            <NumberInput label="Wiederholungen" max={100} value={reps} onChange={setReps} className="h-7 w-12 text-xl font-extrabold" />
-            <span className="mt-0.5 text-[10px] font-bold text-muted">WDH</span>
+            <NumberInput label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'} max={kind === 'time' ? 3600 : 100} value={reps} onChange={setReps} className="h-7 w-12 text-xl font-extrabold" />
+            <span className="mt-0.5 text-[10px] font-bold text-muted">{kind === 'time' ? 'SEK' : 'WDH'}</span>
           </span>
-          <button className={btn} onClick={() => setReps(reps + 1)} aria-label="Wiederholungen erhöhen">+</button>
+          <button className={btn} onClick={() => setReps(reps + repStep)} aria-label={kind === 'time' ? 'Sekunden erhöhen' : 'Wiederholungen erhöhen'}>+</button>
         </div>
       </div>
       {showRir && set.setType !== 'warmup' && (
@@ -492,7 +537,7 @@ function ActiveSetRow({
         </div>
       )}
       <button
-        onClick={() => onComplete(weight, reps, rir)}
+        onClick={() => onComplete(kind === 'time' ? undefined : weight, reps, rir)}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[15px] font-extrabold text-bg active:brightness-90"
       >
         <Check className="size-5" strokeWidth={3} /> {set.completedAt ? 'Änderung speichern' : 'Satz erledigt'}

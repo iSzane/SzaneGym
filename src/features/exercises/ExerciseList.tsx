@@ -5,7 +5,7 @@ import { db } from '@/db/db'
 import { useSettings } from '@/db/settings'
 import { exerciseOverviews } from '@/db/stats'
 import { MUSCLES, type Exercise, type Muscle } from '@/db/types'
-import { formatNumber, kgToDisplay } from '@/lib/format'
+import { formatSet } from '@/lib/format'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { ExerciseDetailSheet } from './ExerciseDetailSheet'
 
@@ -25,7 +25,7 @@ export function ExerciseList({ onPick, alreadyAdded }: Props) {
   const unit = settings?.unit ?? 'kg'
   const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), [])
   // Zuletzt benutztes Gewicht je Übung
-  const lastById = useLiveQuery(async () => new Map((await exerciseOverviews()).map((o) => [o.exerciseId, o.last])), [])
+  const lastById = useLiveQuery(async () => new Map((await exerciseOverviews()).map((o) => [o.exerciseId, o])), [])
 
   const filtered = useMemo(() => {
     // Jedes Suchwort muss irgendwo vorkommen (Name, Muskel, Equipment) – „seitheben maschine“ findet „Seitheben (Maschine)“
@@ -82,8 +82,7 @@ export function ExerciseList({ onPick, alreadyAdded }: Props) {
                 {MUSCLE_LABELS[e.primaryMuscle]} · {EQUIPMENT_LABELS[e.equipment]}
                 {lastById?.get(e.id) && (
                   <span className="tabular-nums">
-                    {' · '}Zuletzt {lastById.get(e.id)!.weight > 0 ? `${formatNumber(Math.round(kgToDisplay(lastById.get(e.id)!.weight, unit) * 10) / 10)} ${unit} × ` : ''}
-                    {lastById.get(e.id)!.reps}
+                    {' · '}Zuletzt {formatSet(lastById.get(e.id)!.kind, lastById.get(e.id)!.last.weight, lastById.get(e.id)!.last.reps, unit)}
                   </span>
                 )}
                 {alreadyAdded?.has(e.id) && <span className="text-accent"> · bereits dabei</span>}

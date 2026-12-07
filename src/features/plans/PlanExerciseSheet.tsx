@@ -7,6 +7,7 @@ import { db } from '@/db/db'
 import { removePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import type { PlanExercise, ProgressionTrigger } from '@/db/types'
+import { loadKind, minWeight } from '@/domain/load'
 import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
 
 const TRIGGERS: [ProgressionTrigger, string, string][] = [
@@ -32,7 +33,9 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   const { pe, exercise } = data
   const unit = settings?.unit ?? 'kg'
   const set = (changes: Partial<PlanExercise>) => void updatePlanExercise(pe.id, changes)
-  const isBodyweight = exercise?.equipment === 'bodyweight'
+  const kind = loadKind(exercise)
+  const time = kind === 'time'
+  const isBodyweight = kind === 'bodyweight'
   const weightStepDisplay = displayStep(pe.weightStep || 2.5, unit)
 
   return (
@@ -46,29 +49,42 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         <Tile label="Pause">
           <MiniStepper value={pe.restSeconds} step={15} min={15} max={600} label="Pause" format={formatRest} onChange={(v) => set({ restSeconds: v })} />
         </Tile>
-        <Tile label="Wdh. min">
-          <MiniStepper value={pe.repMin} min={1} max={50} label="Wiederholungen minimal" onChange={(v) => set({ repMin: v, repMax: Math.max(v, pe.repMax) })} />
+        <Tile label={time ? 'Sek. min' : 'Wdh. min'}>
+          <MiniStepper value={pe.repMin} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={time ? 'Sekunden minimal' : 'Wiederholungen minimal'} onChange={(v) => set({ repMin: v, repMax: Math.max(v, pe.repMax) })} />
         </Tile>
-        <Tile label="Wdh. max · dann ↑">
-          <MiniStepper value={pe.repMax} min={1} max={50} label="Wiederholungen maximal" onChange={(v) => set({ repMax: v, repMin: Math.min(v, pe.repMin) })} />
+        <Tile label={time ? 'Sek. max' : 'Wdh. max · dann ↑'}>
+          <MiniStepper value={pe.repMax} min={1} max={time ? 600 : 50} step={time ? 5 : 1} label={time ? 'Sekunden maximal' : 'Wiederholungen maximal'} onChange={(v) => set({ repMax: v, repMin: Math.min(v, pe.repMin) })} />
         </Tile>
-        {!isBodyweight && (
-          <Tile label={`Startgewicht (${unit})`}>
+        {!time && (
+          <Tile label={isBodyweight ? `Zusatz / Unterst. (${unit})` : `Startgewicht (${unit})`}>
             {pe.startWeight == null ? (
-              <button className="h-8 w-full rounded-lg bg-border text-sm font-semibold" onClick={() => set({ startWeight: displayToKg(unit === 'kg' ? 20 : 45, unit) })}>
+              <button
+                className="h-8 w-full rounded-lg bg-border text-sm font-semibold"
+                onClick={() =>
+                  isBodyweight
+                    ? // Ohne Gewichtsschritt gäbe es keine Steigerung der Zusatzlast/Unterstützung
+                      set({ startWeight: 0, weightStep: pe.weightStep || 2.5 })
+                    : set({ startWeight: displayToKg(unit === 'kg' ? 20 : 45, unit) })
+                }
+              >
                 Festlegen
               </button>
             ) : (
               <MiniStepper
                 value={kgToDisplay(pe.startWeight, unit)}
                 step={weightStepDisplay}
-                min={0}
+                min={kgToDisplay(minWeight(kind), unit)}
                 max={1000}
                 label="Startgewicht"
                 decimal
                 onChange={(v) => set({ startWeight: displayToKg(v, unit) })}
               />
             )}
+          </Tile>
+        )}
+        {!time && (
+          <Tile label="Aufwärmsätze">
+            <MiniStepper value={pe.warmupSets ?? 0} min={0} max={5} label="Aufwärmsätze" onChange={(v) => set({ warmupSets: v })} />
           </Tile>
         )}
         {settings?.showRir && (
@@ -78,8 +94,8 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         )}
       </div>
 
-      {!isBodyweight && (
-        <Section title="Gewichtsschritt für Steigerungen">
+      {!time && (
+        <Section title={isBodyweight ? 'Schritt für Zusatz / Unterstützung' : 'Gewichtsschritt für Steigerungen'}>
           <div className="flex flex-wrap gap-2">
             {WEIGHT_STEPS.map((s) => (
               <button
@@ -94,6 +110,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         </Section>
       )}
 
+      {!time && (
       <Section title="Gewichtserhöhung vorschlagen, wenn …">
         <div className="mb-2 flex rounded-xl bg-surface-2 p-1">
           {TRIGGERS.map(([v, label]) => (
@@ -108,6 +125,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         </div>
         <p className="text-xs text-muted">{TRIGGERS.find(([v]) => v === pe.progressionTrigger)?.[2]}</p>
       </Section>
+      )}
 
       <Section title="Notiz">
         <textarea

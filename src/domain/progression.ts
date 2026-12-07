@@ -16,6 +16,13 @@ export interface ProgressionParams {
   trigger: ProgressionTrigger
   /** Startgewicht aus dem Plan, falls es noch keine Historie gibt */
   startWeight?: number
+  /** Schrittweite beim Steigern der Wdh. (Halteübungen: Sekunden, z. B. 5) */
+  repStep?: number
+  /**
+   * Körpergewichtsübungen: Körpergewicht in kg, das zum Gewichtsfeld (Zusatz/Unterstützung) addiert wird,
+   * um die Wdh. nach einer Steigerung zu schätzen. undefined = normale Gewichtsübung.
+   */
+  loadOffset?: number
 }
 
 export interface Suggestion {
@@ -69,7 +76,10 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const atWeight = last.filter((s) => s.weight === weight)
   const reps = atWeight.map((s) => s.reps)
   const lastReps = (i: number) => last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin
-  const canAddWeight = p.weightStep > 0 && weight > 0
+  // Steigern geht auch bei Unterstützung (−20 → −17,5) – nur ohne jedes Gewicht (reines Körpergewicht) nicht
+  const canAddWeight = p.weightStep > 0 && weight !== 0
+  const repStep = p.repStep ?? 1
+  const load = (w: number) => w + (p.loadOffset ?? 0)
 
   if (triggerMet(reps, p) && canAddWeight) {
     // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
@@ -78,7 +88,8 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     const next = round(weight + p.weightStep * (veryEasy ? 2 : 1))
     const targetReps = Array.from({ length: p.sets }, (_, i) => {
       const s = last[i] ?? last[last.length - 1]!
-      const est = Math.floor(30 * (e1rm(s.weight, s.reps) / next - 1))
+      if (load(s.weight) <= 0 || load(next) <= 0) return p.repMin
+      const est = Math.floor(30 * (e1rm(load(s.weight), s.reps) / load(next) - 1))
       return clamp(est, p.repMin, p.repMax)
     })
     return { type: 'weight_up', weight: next, previousWeight: weight, targetReps }
@@ -87,14 +98,15 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   if (reps.every((r) => r >= p.repMin)) {
     // Körpergewicht oder kein Schritt: über das Maximum hinaus steigern
     const cap = canAddWeight ? p.repMax : Infinity
-    const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + 1, cap))
+    const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + repStep, cap))
     return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps }
   }
 
   const prevBelow =
     beforeLast.length > 0 && beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
   if (prevBelow && canAddWeight) {
-    const next = round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05)))
+    // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
+    const next = weight > 0 ? round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05))) : round(weight - p.weightStep)
     return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin) }
   }
 
@@ -109,7 +121,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
 /** Vorschlag verworfen (z. B. nächstes Gewicht existiert nicht): Wdh. über das Maximum hinaus steigern. */
 export function dismissedSuggestion(last: PerformedSet[], p: ProgressionParams): Suggestion {
   const weight = last.length ? modeWeight(last) : p.startWeight
-  const targetReps = Array.from({ length: p.sets }, (_, i) => (last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin - 1) + 1)
+  const targetReps = Array.from({ length: p.sets }, (_, i) => (last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin - (p.repStep ?? 1)) + (p.repStep ?? 1))
   return { type: 'hold', weight: weight || undefined, previousWeight: weight || undefined, targetReps }
 }
 

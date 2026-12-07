@@ -11,13 +11,15 @@ import { useSettings } from '@/db/settings'
 import { workoutSummaries } from '@/db/stats'
 import type { WorkoutExercise, WorkoutSet } from '@/db/types'
 import { deleteFinishedSet, discardWorkout, getExerciseSets, nextSuggestions, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
-import { displayStep, displayToKg, formatNumber, kgToDisplay } from '@/lib/format'
+import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
+import { loadKind, minWeight, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
 
 interface Editing {
   set: WorkoutSet
   we: WorkoutExercise
   name: string
+  kind: LoadKind
 }
 
 /** Zusammenfassung direkt nach dem Training und Detailansicht (inkl. Korrigieren) aus dem Verlauf. */
@@ -39,7 +41,7 @@ export function WorkoutDetailPage() {
     const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
     const records = new Set((await db.personalRecords.toArray()).map((r) => r.workoutSetId))
     const rows = await Promise.all(
-      wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })),
+      wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })),
     )
     return { summary, rows, records, next: await nextSuggestions(workoutId) }
   }, [workoutId])
@@ -57,7 +59,6 @@ export function WorkoutDetailPage() {
 
   const { summary, rows, records, next } = data
   const date = new Date(summary.workout.startedAt).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
-  const w = (kg: number | undefined) => (kg == null ? '–' : formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10))
 
   return (
     <>
@@ -99,7 +100,7 @@ export function WorkoutDetailPage() {
             <h2 className="mb-2 font-bold">Fürs nächste Mal</h2>
             <ul className="divide-y divide-surface-2">
               {next.map((n) => (
-                <NextRow key={n.workoutExerciseId} n={n} w={w} unit={unit} />
+                <NextRow key={n.workoutExerciseId} n={n} unit={unit} />
               ))}
             </ul>
           </section>
@@ -117,18 +118,19 @@ export function WorkoutDetailPage() {
                   return (
                     <li key={s.id}>
                       <button
-                        onClick={() => setEditing({ set: s, we: r.we, name: r.name })}
+                        onClick={() => setEditing({ set: s, we: r.we, name: r.name, kind: r.kind })}
                         className="flex w-full items-center gap-3 rounded-lg py-1.5 text-left active:bg-surface-2"
                         aria-label={`Satz ${label} bearbeiten`}
                       >
                         <span className="w-5 text-muted">{label}</span>
                         <span className="flex-1 font-semibold">
-                          {w(s.actualWeight)} {unit} × <span className={s.setType === 'warmup' ? '' : hit ? 'text-success' : 'text-warn'}>{s.actualReps}</span>
+                          {r.kind !== 'time' && `${formatLoad(r.kind, s.actualWeight, unit)} × `}
+                          <span className={s.setType === 'warmup' ? '' : hit ? 'text-success' : 'text-warn'}>{formatAmount(r.kind, s.actualReps)}</span>
                           {s.rir != null && <span className="ml-1.5 text-xs text-muted">RIR {s.rir}</span>}
                         </span>
                         {records.has(s.id) && <Trophy className="size-4 text-accent" aria-label="Rekord" />}
                         <span className="text-xs text-muted">
-                          Ziel {w(s.targetWeight)} × {s.targetReps ?? '–'}
+                          Ziel {r.kind === 'time' ? formatAmount(r.kind, s.targetReps) : `${formatLoad(r.kind, s.targetWeight, unit, true)} × ${s.targetReps ?? '–'}`}
                         </span>
                         <Pencil className="size-3.5 text-muted/60" />
                       </button>
@@ -167,21 +169,23 @@ export function WorkoutDetailPage() {
   )
 }
 
-function NextRow({ n, w, unit }: { n: NextSuggestion; w: (kg: number | undefined) => string; unit: string }) {
+function NextRow({ n, unit }: { n: NextSuggestion; unit: 'kg' | 'lbs' }) {
   const s = n.suggestion
-  const reps = s.targetReps.join(' · ')
-  const kg = s.weight != null && s.weight > 0
+  const reps = n.kind === 'time' ? `${s.targetReps.join(' · ')} s` : s.targetReps.join(' · ')
+  const load = formatLoad(n.kind, s.weight, unit)
+  const hasLoad = n.kind === 'bodyweight' ? !!s.weight : n.kind === 'weight' && s.weight != null && s.weight > 0
+  const bw = n.kind === 'bodyweight'
   let icon = <Equal className="size-4 text-muted" />
-  let text = `Gleich bleiben${kg ? ` bei ${w(s.weight)} ${unit}` : ''} · Ziel ${reps}`
+  let text = `Gleich bleiben${hasLoad ? ` bei ${load}` : ''} · Ziel ${reps}`
   if (s.type === 'weight_up') {
     icon = <ArrowUp className="size-4 text-suggest" strokeWidth={2.5} />
-    text = `Gewicht erhöhen auf ${w(s.weight)} ${unit} · Ziel ${reps}`
+    text = `${bw ? ((s.weight ?? 0) <= 0 ? 'Weniger Unterstützung' : 'Mehr Zusatzgewicht') : 'Gewicht erhöhen'}: ${load} · Ziel ${reps}`
   } else if (s.type === 'reps_up') {
     icon = <ArrowUp className="size-4 text-suggest" strokeWidth={2.5} />
-    text = `Wdh. steigern${kg ? ` bei ${w(s.weight)} ${unit}` : ''} · Ziel ${reps}`
+    text = `${n.kind === 'time' ? 'Zeit steigern' : 'Wdh. steigern'}${hasLoad ? ` bei ${load}` : ''} · Ziel ${reps}`
   } else if (s.type === 'weight_down') {
     icon = <ArrowDown className="size-4 text-warn" strokeWidth={2.5} />
-    text = `Gewicht senken auf ${w(s.weight)} ${unit} · Technik/Erholung prüfen`
+    text = `${bw ? ((s.previousWeight ?? 0) <= 0 ? 'Mehr Unterstützung' : 'Weniger Zusatzgewicht') : 'Gewicht senken'}: ${load} · Technik/Erholung prüfen`
   }
   const color = s.type === 'weight_down' ? 'text-warn' : s.type === 'weight_up' || s.type === 'reps_up' ? 'text-blue-300' : 'text-muted'
   return (
@@ -201,17 +205,28 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
   const [reps, setReps] = useState(set?.actualReps ?? 0)
   const [rir, setRir] = useState<number | undefined>(set?.rir)
   const step = displayStep(editing?.we.weightStep || 2.5, unit)
+  const kind = editing?.kind ?? 'weight'
 
   return (
     <Sheet open={!!editing} onClose={onClose} title={editing?.name ?? 'Satz'}>
       <div className="space-y-3">
+        {kind !== 'time' && (
+          <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
+            <span className="text-sm font-medium">{kind === 'bodyweight' ? `Zusatz ± (${unit})` : `Gewicht (${unit})`}</span>
+            <Stepper
+              label="Gewicht"
+              value={kgToDisplay(weight, unit)}
+              step={step}
+              min={kgToDisplay(minWeight(kind), unit)}
+              max={1000}
+              decimal
+              onChange={(v) => setWeight(displayToKg(v, unit))}
+            />
+          </div>
+        )}
         <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
-          <span className="text-sm font-medium">Gewicht ({unit})</span>
-          <Stepper label="Gewicht" value={kgToDisplay(weight, unit)} step={step} min={0} max={1000} decimal onChange={(v) => setWeight(displayToKg(v, unit))} />
-        </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
-          <span className="text-sm font-medium">Wiederholungen</span>
-          <Stepper label="Wiederholungen" value={reps} min={0} max={100} onChange={setReps} />
+          <span className="text-sm font-medium">{kind === 'time' ? 'Sekunden' : 'Wiederholungen'}</span>
+          <Stepper label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'} value={reps} step={kind === 'time' ? 5 : 1} min={0} max={kind === 'time' ? 3600 : 100} onChange={setReps} />
         </div>
         {set?.setType !== 'warmup' && (
           <div className="flex items-center gap-1.5">
@@ -230,7 +245,7 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
         <button
           onClick={async () => {
             if (!set) return
-            await updateFinishedSet(set.id, { weight, reps, rir })
+            await updateFinishedSet(set.id, { weight: kind === 'time' ? undefined : weight, reps, rir })
             toast('Satz korrigiert')
             onClose()
           }}

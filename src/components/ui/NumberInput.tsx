@@ -23,7 +23,7 @@ export function NumberInput({ value, onChange, label, min = 0, max = 9999, decim
 
   const commit = () => {
     if (draft === null) return
-    const n = Number(draft.replace(',', '.'))
+    const n = Number(draft.replace(',', '.').replace('−', '-'))
     setDraft(null)
     if (draft.trim() === '' || !Number.isFinite(n)) return
     const rounded = decimal ? Math.round(n * 100) / 100 : Math.round(n)
@@ -42,7 +42,8 @@ export function NumberInput({ value, onChange, label, min = 0, max = 9999, decim
         setDraft(formatNumber(value))
         e.currentTarget.select()
       }}
-      onChange={(e) => setDraft(e.target.value.replace(/[^0-9.,]/g, ''))}
+      // Minus nur, wenn negative Werte erlaubt sind (z. B. Unterstützung bei Klimmzügen)
+      onChange={(e) => setDraft(e.target.value.replace(min < 0 ? /[^0-9.,\-−]/g : /[^0-9.,]/g, ''))}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()

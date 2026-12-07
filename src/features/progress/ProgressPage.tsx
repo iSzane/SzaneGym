@@ -17,7 +17,8 @@ import {
   type SeriesPoint,
   type WorkoutSummary,
 } from '@/db/stats'
-import { formatNumber, kgToDisplay } from '@/lib/format'
+import { formatNumber, formatScore, formatSet, kgToDisplay, METRIC_LABELS } from '@/lib/format'
+import type { ScoreMetric } from '@/domain/load'
 import { MUSCLE_LABELS } from '@/lib/labels'
 import { formatDelta, formatDuration } from '@/features/workout/formatStats'
 import { RecentSessions } from '@/features/workout/RecentSessions'
@@ -61,7 +62,7 @@ export function ProgressPage() {
   const summaries = useLiveQuery(() => workoutSummaries(), [])
   const overviews = useLiveQuery(() => exerciseOverviews(), [])
   const exerciseId = selected ?? overviews?.[0]?.exerciseId ?? null
-  const series = useLiveQuery(async () => (exerciseId ? exerciseSeries(exerciseId) : []), [exerciseId])
+  const series = useLiveQuery(async () => (exerciseId ? (await exerciseSeries(exerciseId)).points : []), [exerciseId])
   const current = overviews?.find((o) => o.exerciseId === exerciseId)
 
   const noWorkouts = summaries?.length === 0 && tab !== 'body'
@@ -69,7 +70,6 @@ export function ProgressPage() {
   const activeDay = dayOptions.some((o) => o.key === dayFilter) ? dayFilter : null
   const visible = activeDay ? (summaries ?? []).filter((s) => dayKey(s) === activeDay) : (summaries ?? [])
   const months = groupByMonth(visible)
-  const w = (kg: number) => formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)
 
   return (
     <>
@@ -93,9 +93,11 @@ export function ProgressPage() {
           <section className="space-y-2 rounded-[20px] bg-surface px-3.5 pt-3.5 pb-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="truncate text-xs text-muted">{current.name} · geschätztes 1RM</div>
+                <div className="truncate text-xs text-muted">
+                  {current.name} · {METRIC_LABELS[current.metric]}
+                </div>
                 <div className="text-2xl font-extrabold">
-                  {w(series[series.length - 1]!.e1rm)} {unit}{' '}
+                  {formatScore(current.metric, series[series.length - 1]!.e1rm, unit)}{' '}
                   {current.change != null && (
                     <span className={`text-[13px] font-bold ${current.change >= 0 ? 'text-success' : 'text-warn'}`}>{formatDelta(current.change)}</span>
                   )}
@@ -103,9 +105,9 @@ export function ProgressPage() {
               </div>
               <span className="shrink-0 text-[11px] text-muted">{series.length} Trainings</span>
             </div>
-            <Chart points={series} unit={unit} />
+            <Chart points={series} unit={unit} metric={current.metric} />
             <p className="text-[11px] text-muted">
-              Bester Satz: {w(current.best.weight)} {unit} × {current.best.reps}
+              Bester Satz: {formatSet(current.kind, current.best.weight, current.best.reps, unit)}
             </p>
             {tab === 'exercises' && exerciseId && (
               <div className="border-t border-surface-2 pt-2">
@@ -222,7 +224,7 @@ export function ProgressPage() {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-semibold">{o.name}</span>
                   <span className="text-[11px] text-muted">
-                    {o.sessions} Trainings · bestes 1RM {w(o.best.e1rm)} {unit}
+                    {o.sessions} Trainings · {o.metric === 'e1rm' ? `bestes 1RM ${formatScore(o.metric, o.best.e1rm, unit)}` : `${METRIC_LABELS[o.metric]} ${formatScore(o.metric, o.best.e1rm, unit)}`}
                   </span>
                 </span>
                 {o.change != null && (
@@ -238,7 +240,7 @@ export function ProgressPage() {
   )
 }
 
-function Chart({ points, unit }: { points: SeriesPoint[]; unit: 'kg' | 'lbs' }) {
+function Chart({ points, unit, metric }: { points: SeriesPoint[]; unit: 'kg' | 'lbs'; metric: ScoreMetric }) {
   const W = 330
   const H = 90
   const vals = points.map((p) => p.e1rm)
@@ -255,7 +257,7 @@ function Chart({ points, unit }: { points: SeriesPoint[]; unit: 'kg' | 'lbs' }) 
       viewBox={`0 0 ${W} ${H}`}
       className="h-[90px] w-full"
       role="img"
-      aria-label={`Geschätztes 1RM von ${formatNumber(Math.round(kgToDisplay(first.e1rm, unit)))} auf ${formatNumber(Math.round(kgToDisplay(lastP.e1rm, unit)))} ${unit}`}
+      aria-label={`${METRIC_LABELS[metric]} von ${formatScore(metric, first.e1rm, unit)} auf ${formatScore(metric, lastP.e1rm, unit)}`}
     >
       <defs>
         <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">

@@ -1,4 +1,5 @@
 import type { Settings } from '@/db/types'
+import type { LoadKind, ScoreMetric } from '@/domain/load'
 
 const KG_PER_LB = 0.45359237
 
@@ -30,4 +31,57 @@ export function formatRest(seconds: number): string {
 
 export function formatReps(min: number, max: number): string {
   return min === max ? String(min) : `${min}–${max}`
+}
+
+/** Zahl mit Vorzeichen: „+10“, „−20“, „0“ */
+export function formatSigned(n: number): string {
+  if (n === 0) return '0'
+  return `${n > 0 ? '+' : '−'}${formatNumber(Math.abs(n))}`
+}
+
+/**
+ * Gewicht eines Satzes je nach Übungsart: „45 kg“ · Körpergewicht „KG“, „KG +10 kg“, „KG −20 kg“ · Halteübung „“.
+ * short: ohne Einheit („45“, „KG+10“) für enge Spalten.
+ */
+export function formatLoad(kind: LoadKind, kg: number | undefined, unit: Settings['unit'], short = false): string {
+  if (kind === 'time') return ''
+  if (kind === 'bodyweight') {
+    const v = kg ? Math.round(kgToDisplay(kg, unit) * 10) / 10 : 0
+    if (v === 0) return 'KG'
+    return short ? `KG${formatSigned(v)}` : `KG ${formatSigned(v)} ${unit}`
+  }
+  if (kg == null) return '–'
+  const v = formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)
+  return short ? v : `${v} ${unit}`
+}
+
+/** Wdh. bzw. Sekunden: „8“ · „45 s“ */
+export function formatAmount(kind: LoadKind, reps: number | undefined): string {
+  if (reps == null) return '–'
+  return kind === 'time' ? `${reps} s` : String(reps)
+}
+
+/** Spanne „6–12“ bzw. „30–60 s“ */
+export function formatRepRange(kind: LoadKind, min: number, max: number): string {
+  const r = formatReps(min, max)
+  return kind === 'time' ? `${r} s` : r
+}
+
+/** Ein Satz in einer Zeile: „45 kg × 8“ · „KG × 12“ · „KG −20 kg × 8“ · „45 s“ */
+export function formatSet(kind: LoadKind, kg: number | undefined, reps: number, unit: Settings['unit']): string {
+  if (kind === 'time') return `${reps} s`
+  return `${formatLoad(kind, kg, unit)} × ${reps}`
+}
+
+/** Leistungswert je Messgröße: „112 kg“ (1RM) · „14 Wdh.“ · „60 s“ */
+export function formatScore(metric: ScoreMetric, value: number, unit: Settings['unit']): string {
+  if (metric === 'seconds') return `${Math.round(value)} s`
+  if (metric === 'reps') return `${Math.round(value)} Wdh.`
+  return `${formatNumber(Math.round(kgToDisplay(value, unit) * 10) / 10)} ${unit}`
+}
+
+export const METRIC_LABELS: Record<ScoreMetric, string> = {
+  e1rm: 'geschätztes 1RM',
+  reps: 'beste Wdh.',
+  seconds: 'beste Zeit',
 }

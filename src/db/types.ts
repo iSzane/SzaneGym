@@ -79,10 +79,13 @@ export interface PlanExercise {
   repMax: number
   targetRir: number
   restSeconds: number
+  /** Startgewicht in kg – bei Körpergewichtsübungen Zusatz (+) bzw. Unterstützung (−) */
   startWeight?: number
   weightStep: number
   progressionTrigger: ProgressionTrigger
   notes: string
+  /** Aufwärmsätze, die beim Trainingsstart automatisch vor die Arbeitssätze kommen */
+  warmupSets?: number
 }
 
 export interface Workout {
