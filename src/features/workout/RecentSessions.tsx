@@ -47,7 +47,7 @@ export function RecentSessions({ exerciseId, unit, limit = 5, className = '' }: 
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{formatLastSets(s.sets, unit, kind)}</span>
             <span
-              className={`shrink-0 text-[11px] font-bold ${delta == null ? 'text-muted' : delta > 0.0005 ? 'text-success' : delta < -0.0005 ? 'text-warn' : 'text-muted'}`}
+              className={`shrink-0 text-[11px] font-bold ${delta == null ? 'text-muted' : delta > 0.0005 ? 'text-success' : delta < -0.0005 ? 'text-danger' : 'text-muted'}`}
             >
               {delta == null ? '' : formatDelta(delta)}
             </span>

@@ -22,8 +22,13 @@ export function OverviewView({ summaries, back }: { summaries: WorkoutSummary[];
     const k = keyOf(s)
     if (info.has(k)) continue
     const day = s.workout.planDayId ? days?.get(s.workout.planDayId) : undefined
-    info.set(k, { label: dayLabel({ name: s.workout.name, shortLabel: day?.shortLabel }), color: day?.labelColor ?? LABEL_COLORS[info.size % LABEL_COLORS.length]![1] })
+    info.set(k, { label: dayLabel({ name: s.workout.name, shortLabel: day?.shortLabel }), color: day?.labelColor ?? '' })
   }
+  // Tage ohne eigene Farbe bekommen eine noch freie aus der Palette, damit die Balken unterscheidbar bleiben
+  const taken = new Set([...info.values()].map((i) => i.color).filter(Boolean))
+  const free = LABEL_COLORS.map(([, hex]) => hex).filter((hex) => !taken.has(hex))
+  let next = 0
+  for (const i of info.values()) if (!i.color) i.color = free[next++ % Math.max(free.length, 1)] ?? LABEL_COLORS[0]![1]
   const perMonth = months.map((m) => {
     const items = summaries.filter((s) => {
       const d = new Date(s.workout.startedAt)
