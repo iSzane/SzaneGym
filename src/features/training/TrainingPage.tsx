@@ -10,7 +10,7 @@ import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import { DAY_MS, dayLabel, lastDoneAt, periodStats, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
+import { DAY_MS, dayLabel, daysSince, lastDoneAt, periodStats, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
 import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
 import { formatLoad, formatRepRange } from '@/lib/format'
 import { loadKind } from '@/domain/load'
@@ -202,7 +202,14 @@ export function TrainingPage() {
                 </div>
                 {lastDone !== undefined && (
                   <p className="-mt-1.5 text-xs text-muted">
-                    {lastDone === null ? 'Noch nie gemacht' : `Zuletzt gemacht: ${relativeDayLong(lastDone, now)}`}
+                    {lastDone === null ? (
+                      'Noch nie gemacht'
+                    ) : (
+                      <>
+                        Zuletzt gemacht:{' '}
+                        <span className={daysSince(lastDone, now) >= 4 ? 'font-semibold text-danger' : undefined}>{relativeDayLong(lastDone, now)}</span>
+                      </>
+                    )}
                   </p>
                 )}
 

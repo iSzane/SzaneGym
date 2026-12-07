@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { ClipboardList, Dumbbell, History, PersonStanding, TrendingUp } from 'lucide-react'
+import { ClipboardList, Dumbbell, History, TrendingUp } from 'lucide-react'
 import { useEffect, useRef, type ComponentType } from 'react'
+import { MuscleIcon } from '@/components/MuscleIcon'
 import { UpdatePrompt } from './UpdatePrompt'
 import { ToastHost } from '@/components/ui/Toast'
 import { useIncomingShare } from '@/platform/incoming'
@@ -10,7 +11,7 @@ const TABS: { to: string; label: string; icon: ComponentType<{ className?: strin
   { to: '/', label: 'Training', icon: Dumbbell },
   { to: '/history', label: 'Historie', icon: History },
   { to: '/plans', label: 'Pläne', icon: ClipboardList },
-  { to: '/muscles', label: 'Muskeln', icon: PersonStanding },
+  { to: '/muscles', label: 'Muskeln', icon: MuscleIcon },
   { to: '/progress', label: 'Fortschritt', icon: TrendingUp },
 ]
 

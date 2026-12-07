@@ -333,10 +333,15 @@ export async function muscleVolume(from: number, to: number, db: SzaneGymDB = de
 }
 
 /** „heute“, „gestern“, „vor 5 Tagen“, „vor 2 Wochen“, „vor 3 Monaten“ */
-export function relativeDayLong(at: number, now = Date.now()): string {
+/** Kalendertage seit dem Zeitpunkt (heute = 0) */
+export function daysSince(at: number, now = Date.now()): number {
   const today = new Date(now)
   today.setHours(0, 0, 0, 0)
-  const days = Math.round((today.getTime() - new Date(at).setHours(0, 0, 0, 0)) / DAY_MS)
+  return Math.round((today.getTime() - new Date(at).setHours(0, 0, 0, 0)) / DAY_MS)
+}
+
+export function relativeDayLong(at: number, now = Date.now()): string {
+  const days = daysSince(at, now)
   if (days <= 0) return 'heute'
   if (days === 1) return 'gestern'
   if (days < 14) return `vor ${days} Tagen`
