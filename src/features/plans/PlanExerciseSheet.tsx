@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { removePlanExercise, updatePlanExercise } from '@/db/plans'
@@ -64,7 +65,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                 min={0}
                 max={1000}
                 label="Startgewicht"
-                format={formatNumber}
+                decimal
                 onChange={(v) => set({ startWeight: displayToKg(v, unit) })}
               />
             )}
@@ -148,7 +149,8 @@ function MiniStepper({
   step = 1,
   min = 0,
   max = 999,
-  format = String,
+  format,
+  decimal = false,
   label,
 }: {
   value: number
@@ -156,7 +158,9 @@ function MiniStepper({
   step?: number
   min?: number
   max?: number
+  /** Eigene Anzeige (z. B. 2:30) – dann nur per −/+ änderbar, sonst per Tastatur überschreibbar */
   format?: (v: number) => string
+  decimal?: boolean
   label: string
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100))
@@ -166,7 +170,11 @@ function MiniStepper({
       <button type="button" className={btn} disabled={value <= min} aria-label={`${label} verringern`} onClick={() => onChange(clamp(value - step))}>
         −
       </button>
-      <span className="text-lg font-extrabold">{format(value)}</span>
+      {format ? (
+        <span className="text-lg font-extrabold">{format(value)}</span>
+      ) : (
+        <NumberInput label={label} value={value} min={min} max={max} decimal={decimal} onChange={onChange} className="mx-1 h-8 text-lg font-extrabold" />
+      )}
       <button type="button" className={btn} disabled={value >= max} aria-label={`${label} erhöhen`} onClick={() => onChange(clamp(value + step))}>
         +
       </button>
