@@ -65,6 +65,8 @@ export interface PlanDay {
   name: string
   /** Eigenes Kürzel für Kalender/Wochenanzeige (z. B. „OK“) – leer = automatisch aus dem Namen */
   shortLabel?: string
+  /** Schriftfarbe des Kürzels (Hex, z. B. #60a5fa) – leer = Standard-Grün */
+  labelColor?: string
   orderIndex: number
 }
 
@@ -107,6 +109,25 @@ export interface Workout {
   notes: string
 }
 
+/** Woraus ein Vorschlag entstanden ist – für die „Warum?“-Erklärung */
+export interface SuggestionReason {
+  /** Maßgebliches Gewicht des letzten Trainings (kg) */
+  weight: number
+  /** Wiederholungen der Sätze mit diesem Gewicht */
+  reps: number[]
+  repMin: number
+  repMax: number
+  trigger: ProgressionTrigger
+  /** Gewichtsschritt (kg) */
+  step: number
+  /** Sätze, die das Wdh.-Maximum erreicht haben */
+  atMax: number
+  /** RIR ≥ 4: doppelter Gewichtsschritt */
+  veryEasy?: boolean
+  /** Kein Gewicht zum Steigern (reines Körpergewicht bzw. Schritt 0) */
+  noWeightStep?: boolean
+}
+
 export type SuggestionType = 'weight_up' | 'reps_up' | 'weight_down' | 'hold'
 
 export interface WorkoutExercise {
@@ -121,6 +142,7 @@ export interface WorkoutExercise {
   suggestionAccepted?: boolean
   /** Ursprünglicher Vorschlag (für „Übernehmen“ nach „Verwerfen“) */
   suggestionWeight?: number
+  suggestionReason?: SuggestionReason
   suggestionReps?: number[]
   /** Gewicht des letzten Trainings dieser Übung */
   previousWeight?: number

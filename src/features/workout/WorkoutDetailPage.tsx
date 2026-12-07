@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Equal, Pencil, Trash2, Trophy } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowDown, ArrowUp, Clock, Dumbbell, Equal, Layers, Minus, Pencil, Trash2, Trophy } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet'
@@ -15,6 +15,7 @@ import { deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, ne
 import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
+import { SuggestionInfo } from './SuggestionInfo'
 
 interface Editing {
   set: WorkoutSet
@@ -90,10 +91,11 @@ export function WorkoutDetailPage() {
           {date}
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Tile value={formatDuration(summary.durationMs)} label="Dauer" />
-          <Tile value={`${formatNumber(Math.round(kgToDisplay(summary.volume, unit)))} ${unit}`} label="Volumen" />
-          <Tile value={String(summary.setCount)} label="Sätze" />
+          <Tile icon={<Clock />} value={formatDuration(summary.durationMs)} label="Dauer" />
+          <Tile icon={<Dumbbell />} value={`${formatNumber(Math.round(kgToDisplay(summary.volume, unit)))} ${unit}`} label="Volumen" />
+          <Tile icon={<Layers />} value={String(summary.setCount)} label="Sätze" />
           <Tile
+            icon={summary.delta == null || Math.abs(summary.delta) <= 0.0005 ? <Minus /> : summary.delta > 0 ? <ArrowUp strokeWidth={2.75} /> : <ArrowDown strokeWidth={2.75} />}
             value={summary.delta == null ? '–' : formatDelta(summary.delta)}
             label="Leistung ggü. letztem Mal"
             tone={summary.delta == null ? undefined : summary.delta > 0.0005 ? 'up' : summary.delta < -0.0005 ? 'down' : undefined}
@@ -139,6 +141,13 @@ export function WorkoutDetailPage() {
                   const hit = s.targetReps == null ? undefined : (s.actualReps ?? 0) >= s.targetReps
                   const label = s.setType === 'warmup' ? 'W' : String(++workingNo)
                   const trendNow = s.setType === 'warmup' ? undefined : r.amounts[workingNo - 1]
+                  // Nur was sich ggü. dem gleichen Satz vom letzten Mal geändert hat, wird eingefärbt.
+                  // Wdh. zählen nur bei gleichem Gewicht – mehr Gewicht mit weniger Wdh. ist keine Verschlechterung.
+                  const before = s.setType === 'warmup' ? undefined : r.prev?.sets[workingNo - 1]
+                  const cmp = (a: number, b: number) => (a > b + 0.001 ? 'text-success' : a < b - 0.001 ? 'text-danger' : '')
+                  const weightCls = before && r.kind !== 'time' ? cmp(s.actualWeight ?? 0, before.weight) : ''
+                  const sameWeight = !!before && (r.kind === 'time' || Math.abs((s.actualWeight ?? 0) - before.weight) < 0.001)
+                  const repsCls = before ? (sameWeight ? cmp(s.actualReps ?? 0, before.reps) : '') : s.setType === 'warmup' || hit === undefined ? '' : hit ? 'text-success' : 'text-warn'
                   const trendBefore = s.setType === 'warmup' ? undefined : r.prev?.amounts[workingNo - 1]
                   return (
                     <li key={s.id} className={r.prev ? cmpGrid : undefined}>
@@ -149,8 +158,9 @@ export function WorkoutDetailPage() {
                       >
                         <span className="w-4 shrink-0 text-muted">{label}</span>
                         <span className="flex-1 font-semibold">
-                          {r.kind !== 'time' && `${formatLoad(r.kind, s.actualWeight, unit)} × `}
-                          <span className={s.setType === 'warmup' || hit === undefined ? '' : hit ? 'text-success' : 'text-warn'}>{formatAmount(r.kind, s.actualReps)}</span>
+                          {r.kind !== 'time' && <span className={weightCls}>{formatLoad(r.kind, s.actualWeight, unit)}</span>}
+                          {r.kind !== 'time' && ' × '}
+                          <span className={repsCls}>{formatAmount(r.kind, s.actualReps)}</span>
                           {s.rir != null && <span className="ml-1.5 text-xs text-muted">RIR {s.rir}</span>}
                         </span>
                         {trendNow != null && <Trend now={trendNow} before={trendBefore} />}
@@ -230,6 +240,7 @@ function NextRow({ n, unit }: { n: NextSuggestion; unit: 'kg' | 'lbs' }) {
         <span className="block truncate text-sm font-semibold">{n.name}</span>
         <span className={`block text-xs ${color}`}>{text}</span>
       </span>
+      {s.type !== 'first' && <SuggestionInfo name={n.name} type={s.type} reason={s.reason} kind={n.kind} unit={unit} next={s.weight} />}
     </li>
   )
 }
@@ -305,10 +316,14 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
   )
 }
 
-function Tile({ value, label, tone }: { value: string; label: string; tone?: 'up' | 'down' }) {
+function Tile({ icon, value, label, tone }: { icon: ReactNode; value: string; label: string; tone?: 'up' | 'down' }) {
+  const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   return (
     <div className="rounded-2xl bg-surface p-3">
-      <div className={`text-xl font-extrabold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : ''}`}>{value}</div>
+      <div className={`flex items-center gap-2 text-xl font-extrabold ${color}`}>
+        <span className={`flex shrink-0 [&>svg]:size-5 ${color || 'text-muted'}`}>{icon}</span>
+        {value}
+      </div>
       <div className="mt-0.5 text-[11px] text-muted">{label}</div>
     </div>
   )
@@ -352,7 +367,7 @@ function TotalRow({ kind, unit, amounts, prev }: { kind: LoadKind; unit: 'kg' | 
     <div className={cmpGrid + ' mt-1.5 border-t border-surface-2 pt-2 text-sm'}>
       <div>
         <p className="text-[11px] font-bold tracking-wider text-muted uppercase">Gesamt{kind === 'time' ? 'zeit' : 'volumen'}</p>
-        <p className="flex items-center gap-1.5 font-bold text-accent">
+        <p className={`flex items-center gap-1.5 font-bold ${total < prevTotal - 0.005 ? 'text-danger' : 'text-success'}`}>
           {fmt(total)}
           <Trend now={total} before={prevTotal} />
           {change != null && Math.abs(change) >= 0.0005 && <span className={`text-xs font-semibold ${change > 0 ? 'text-success' : 'text-danger'}`}>{formatDelta(change)}</span>}

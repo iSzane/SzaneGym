@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MoreVertical, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
+import { Check, MoreVertical, Palette, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
 import { SortableList } from '@/components/ui/SortableList'
 import { db } from '@/db/db'
-import { deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayShortLabel } from '@/db/plans'
+import { deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayLabelColor, setDayShortLabel } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { DEFAULT_LABEL_COLOR, LABEL_COLORS, labelStyle } from '@/lib/labelColors'
 import { formatLoad, formatRepRange, formatRest } from '@/lib/format'
 import { loadKind } from '@/domain/load'
 import { exerciseHistory } from '@/db/workouts'
@@ -23,6 +24,7 @@ export function DayEditorPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
+  const [colorOpen, setColorOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
 
@@ -117,6 +119,7 @@ export function DayEditorPage() {
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={day.name}>
         <SheetAction icon={Pencil} label="Umbenennen" onClick={() => { setMenuOpen(false); setRenameOpen(true) }} />
         <SheetAction icon={Tag} label={`Kürzel: ${dayLabel(day)}`} onClick={() => { setMenuOpen(false); setLabelOpen(true) }} />
+        <SheetAction icon={Palette} label="Farbe des Kürzels" onClick={() => { setMenuOpen(false); setColorOpen(true) }} />
         <SheetAction icon={Trash2} label="Trainingstag löschen" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
       </Sheet>
       <NameSheet
@@ -127,6 +130,30 @@ export function DayEditorPage() {
         onClose={() => setRenameOpen(false)}
         onSave={(name) => void renameDay(day.id, name)}
       />
+      <Sheet open={colorOpen} onClose={() => setColorOpen(false)} title="Farbe des Kürzels">
+        <div className="mb-4 flex justify-center">
+          <span className="flex h-12 min-w-12 items-center justify-center rounded-xl px-3 text-base font-extrabold" style={labelStyle(day.labelColor)}>
+            {dayLabel(day)}
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {LABEL_COLORS.map(([name, hex]) => {
+            const selected = (day.labelColor ?? DEFAULT_LABEL_COLOR) === hex
+            return (
+              <button
+                key={hex}
+                onClick={() => void setDayLabelColor(day.id, hex === DEFAULT_LABEL_COLOR ? undefined : hex)}
+                aria-pressed={selected}
+                className={`flex h-12 items-center justify-center gap-1.5 rounded-xl bg-surface-2 text-sm font-semibold ${selected ? 'shadow-[inset_0_0_0_2px_var(--color-text)]' : ''}`}
+              >
+                <span className="size-4 rounded-full" style={{ backgroundColor: hex }} />
+                {name}
+                {selected && <Check className="size-4" />}
+              </button>
+            )
+          })}
+        </div>
+      </Sheet>
       <NameSheet
         open={labelOpen}
         title="Kürzel für den Kalender"

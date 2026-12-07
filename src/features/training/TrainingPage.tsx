@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowUp, ChevronRight, ClipboardList, Dumbbell, Play } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Dumbbell, Minus, Play, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ButtonLink } from '@/components/ui/Button'
+import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
@@ -27,6 +28,7 @@ export function TrainingPage() {
 
   // Neu berechnen, sobald ein neuer Tag beginnt – die App bleibt auf dem Handy oft tagelang offen
   const today = new Date(now).toDateString()
+  const [monthOpen, setMonthOpen] = useState(false)
   const overview = useLiveQuery(async () => {
     const summaries = await workoutSummaries()
     const weekStart = startOfWeek()
@@ -42,7 +44,7 @@ export function TrainingPage() {
         workoutId: s.workout.id,
       }
     }
-    return { stats: periodStats(summaries, Date.now() - 30 * DAY_MS), week, total: summaries.length, running: await getRunningWorkout() }
+    return { stats: periodStats(summaries, Date.now() - 30 * DAY_MS), summaries, week, total: summaries.length, running: await getRunningWorkout() }
   }, [today])
 
   const data = useLiveQuery(async () => {
@@ -81,7 +83,16 @@ export function TrainingPage() {
     <>
       <PageHeader eyebrow={date} title={settings?.userName ? `Hi ${settings.userName}` : 'Training'} />
       <div className="space-y-3 px-4 pb-6 tabular-nums">
-        <section aria-label="Diese Woche" className="flex justify-between rounded-2xl bg-surface px-3.5 py-3">
+        <section aria-label="Diese Woche" className="rounded-2xl bg-surface">
+         <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={monthOpen}
+          aria-label={monthOpen ? 'Monatsansicht schließen' : 'Monatsansicht öffnen'}
+          onClick={() => setMonthOpen(!monthOpen)}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setMonthOpen(!monthOpen)}
+          className="flex justify-between px-3.5 pt-3"
+         >
           {WEEKDAYS.map((d, i) => {
             const mark = overview?.week[i]
             const today = i === todayIndex
@@ -91,7 +102,7 @@ export function TrainingPage() {
                 {(() => {
                   const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold text-accent ${mark ? 'bg-accent/16 active:bg-accent/30' : 'bg-surface-2'} ${today ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
                   return mark ? (
-                    <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} className={cls} aria-label={`Einheit am ${d} öffnen`}>
+                    <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} onClick={(e) => e.stopPropagation()} className={cls} aria-label={`Einheit am ${d} öffnen`}>
                       {mark.label}
                     </Link>
                   ) : (
@@ -101,16 +112,22 @@ export function TrainingPage() {
               </div>
             )
           })}
+         </div>
+         <button onClick={() => setMonthOpen(!monthOpen)} className="flex h-6 w-full items-center justify-center text-muted" aria-label="Monatsansicht umschalten" tabIndex={-1}>
+           <ChevronDown className={`size-4 transition-transform ${monthOpen ? 'rotate-180' : ''}`} />
+         </button>
         </section>
+        {monthOpen && overview && <MonthView summaries={overview.summaries} back="/" />}
 
         <div className="grid grid-cols-3 gap-2">
-          <StatTile value={stats ? String(stats.workouts) : '–'} label="Einheiten · 30 T." to="/progress" />
+          <StatTile icon={<ClipboardCheck />} value={stats ? String(stats.workouts) : '–'} label="Einheiten · 30 T." to="/progress" />
           <StatTile
+            icon={stats?.delta == null ? <Minus /> : stats.delta >= 0 ? <ArrowUp strokeWidth={2.75} /> : <ArrowDown strokeWidth={2.75} />}
             value={stats?.delta == null ? '–' : formatDelta(stats.delta)}
             label="Leistung · 30 T."
             tone={stats?.delta == null ? undefined : stats.delta >= 0 ? 'up' : 'down'}
           />
-          <StatTile value={stats ? String(stats.records) : '–'} label="Rekorde · 30 T." />
+          <StatTile icon={<Trophy />} value={stats ? String(stats.records) : '–'} label="Rekorde · 30 T." />
         </div>
 
         {backupDue && (
@@ -256,10 +273,14 @@ export function TrainingPage() {
   )
 }
 
-function StatTile({ value, label, tone, to }: { value: string; label: string; tone?: 'up' | 'down'; to?: string }) {
+function StatTile({ icon, value, label, tone, to }: { icon: React.ReactNode; value: string; label: string; tone?: 'up' | 'down'; to?: string }) {
+  const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   const content = (
     <>
-      <div className={`text-[22px] leading-tight font-extrabold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : ''}`}>{value}</div>
+      <div className={`flex items-center gap-1.5 text-[22px] leading-tight font-extrabold ${color}`}>
+        <span className={`flex shrink-0 [&>svg]:size-[18px] ${color || 'text-muted'}`}>{icon}</span>
+        {value}
+      </div>
       <div className="mt-0.5 flex items-center text-[11px] text-muted">
         {label}
         {to && <ChevronRight className="ml-auto size-3.5 shrink-0" />}

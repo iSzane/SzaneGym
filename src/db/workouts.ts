@@ -131,6 +131,7 @@ async function buildWorkoutExercise(
     suggestionType: suggestion.type === 'first' ? undefined : suggestion.type,
     suggestionAccepted: suggestion.type === 'weight_up' || suggestion.type === 'weight_down' ? true : undefined,
     suggestionWeight: suggestion.weight,
+    suggestionReason: suggestion.reason,
     suggestionReps: suggestion.targetReps,
     previousWeight: suggestion.previousWeight,
     repMin: spec.repMin,

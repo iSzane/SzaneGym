@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { addDay, deletePlan, duplicatePlan, getDayExercises, getDays, renamePlan, reorderDays, setActivePlan } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
 import { NameSheet } from './NameSheet'
 import { ShareSheet } from '../share/ShareSheet'
 
@@ -28,8 +29,9 @@ export function PlanDetailPage() {
     return Promise.all(
       list.map(async (d) => {
         const pes = await getDayExercises(d.id)
-        const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
-        return { ...d, exerciseNames: exs.map((e) => e?.name ?? '?') }
+        // Dauer wie auf dem Training-Tab geschätzt: Sätze × (Pause + 45 s), auf 5 min gerundet
+        const minutes = Math.round(pes.reduce((a, p) => a + p.sets * (p.restSeconds + 45), 0) / 60 / 5) * 5
+        return { ...d, exerciseCount: pes.length, setCount: pes.reduce((a, p) => a + p.sets, 0), minutes }
       }),
     )
   }, [planId])
@@ -84,9 +86,11 @@ export function PlanDetailPage() {
                   {handle}
                   <Link to={`/plans/${plan.id}/days/${d.id}`} className="flex min-w-0 flex-1 items-center gap-2 py-3">
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold">{d.name}</div>
-                      <div className="truncate text-sm text-muted">
-                        {d.exerciseNames.length === 0 ? 'Noch keine Übungen' : `${d.exerciseNames.length} Übungen · ${d.exerciseNames.join(', ')}`}
+                      <div className="font-semibold" style={{ color: d.labelColor ?? DEFAULT_LABEL_COLOR }}>
+                        {d.name}
+                      </div>
+                      <div className="text-sm text-muted">
+                        {d.exerciseCount === 0 ? 'Noch keine Übungen' : `${d.exerciseCount} Übungen · ${d.setCount} Sätze${d.minutes > 0 ? ` · ~${d.minutes} min` : ''}`}
                       </div>
                     </div>
                     <ChevronRight className="size-5 shrink-0 text-muted" />

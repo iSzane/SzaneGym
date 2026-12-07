@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, ClipboardPaste, Download, LayoutTemplate, Library, Plus, Share2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardCheck, ClipboardPaste, Download, Hourglass, LayoutTemplate, Library, Minus, Plus, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { headerButton, PageHeader } from '@/components/ui/PageHeader'
@@ -8,8 +8,7 @@ import { db } from '@/db/db'
 import { createPlan, getDayExercises, getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import { DAY_MS, dayLabel, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
-import type { Muscle } from '@/db/types'
-import { MUSCLE_LABELS } from '@/lib/labels'
+import { DEFAULT_LABEL_COLOR, labelStyle } from '@/lib/labelColors'
 import { formatDelta } from '@/features/workout/formatStats'
 import { ShareSheet } from '../share/ShareSheet'
 
@@ -41,13 +40,13 @@ export function PlansPage() {
         days.map(async (d) => {
           const pes = await getDayExercises(d.id)
           exerciseTotal += pes.length
-          const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
-          const muscles = [...new Set(exs.map((e) => e?.primaryMuscle).filter((m): m is Muscle => !!m))].slice(0, 3)
           const last = planWorkouts.find((s) => s.workout.planDayId === d.id)
           return {
             ...d,
             count: pes.length,
-            muscles: muscles.map((m) => MUSCLE_LABELS[m]).join(', '),
+            sets: pes.reduce((a, p) => a + p.sets, 0),
+            // Dauer wie auf dem Training-Tab geschätzt: Sätze × (Pause + 45 s), auf 5 min gerundet
+            minutes: Math.round(pes.reduce((a, p) => a + p.sets * (p.restSeconds + 45), 0) / 60 / 5) * 5,
             when: last ? relativeDay(last.workout.startedAt) : 'noch nie',
             isNext: d.id === next?.id,
           }
@@ -116,13 +115,14 @@ export function PlansPage() {
               <ChevronRight className="size-5 shrink-0 text-muted" />
             </Link>
             <div className="grid grid-cols-3 gap-2">
-              <MiniTile value={String(a.workouts)} label="Einheiten" />
+              <MiniTile icon={<ClipboardCheck />} value={String(a.workouts)} label="Einheiten" />
               <MiniTile
+                icon={a.progress == null ? <Minus /> : a.progress >= 0 ? <ArrowUp strokeWidth={2.75} /> : <ArrowDown strokeWidth={2.75} />}
                 value={a.progress == null ? '–' : formatDelta(a.progress)}
                 label="seit Start"
                 tone={a.progress == null ? undefined : a.progress >= 0 ? 'up' : 'down'}
               />
-              <MiniTile value={`${a.weeks} W.`} label="Laufzeit" />
+              <MiniTile icon={<Hourglass />} value={`${a.weeks} W.`} label="Laufzeit" />
             </div>
             {a.days.length > 0 && (
               <div>
@@ -132,13 +132,15 @@ export function PlansPage() {
                     to={`/plans/${a.plan.id}/days/${d.id}`}
                     className="flex items-center gap-2.5 border-t border-surface-2 px-0.5 py-2.5 active:bg-surface-2/40"
                   >
-                    <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] bg-accent/14 text-[11px] font-extrabold text-accent">
+                    <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] text-[11px] font-extrabold" style={labelStyle(d.labelColor)}>
                       {dayLabel(d)}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-sm font-semibold">{d.name}</span>
+                      <span className="truncate text-sm font-semibold" style={{ color: d.labelColor ?? DEFAULT_LABEL_COLOR }}>
+                        {d.name}
+                      </span>
                       <span className="truncate text-[11px] text-muted">
-                        {d.count} Übungen{d.muscles && ` · ${d.muscles}`}
+                        {d.count} Übungen · {d.sets} Sätze{d.minutes > 0 && ` · ~${d.minutes} min`}
                       </span>
                     </span>
                     <span className={`shrink-0 text-[11px] font-semibold ${d.isNext ? 'text-accent' : 'text-muted'}`}>{d.when}</span>
@@ -218,10 +220,14 @@ export function PlansPage() {
   )
 }
 
-function MiniTile({ value, label, tone }: { value: string; label: string; tone?: 'up' | 'down' }) {
+function MiniTile({ icon, value, label, tone }: { icon: React.ReactNode; value: string; label: string; tone?: 'up' | 'down' }) {
+  const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   return (
     <div className="rounded-xl bg-surface-2 p-2.5">
-      <div className={`text-lg leading-tight font-extrabold ${tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warn' : ''}`}>{value}</div>
+      <div className={`flex items-center gap-1.5 text-lg leading-tight font-extrabold ${color}`}>
+        <span className={`flex shrink-0 [&>svg]:size-4 ${color || 'text-muted'}`}>{icon}</span>
+        {value}
+      </div>
       <div className="text-[11px] text-muted">{label}</div>
     </div>
   )

@@ -28,6 +28,7 @@ import { NumberInput } from '@/components/ui/NumberInput'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { useNow, useRestTimer, useWakeLock } from './restTimer'
 import { RecentSessions } from './RecentSessions'
+import { SuggestionInfo } from './SuggestionInfo'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, type LoadKind } from '@/domain/load'
 
 interface Row {
@@ -332,6 +333,7 @@ function ExerciseCard({
               {!up && ' · Technik/Erholung prüfen'}
             </div>
           </div>
+          {we.suggestionType && <SuggestionInfo name={exercise?.name ?? 'Übung'} type={we.suggestionType} reason={we.suggestionReason} kind={kind} unit={unit} next={we.suggestionWeight} />}
           {we.suggestionAccepted === false ? (
             <button onClick={() => void acceptSuggestion(we.id)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold text-bg ${up ? 'bg-suggest' : 'bg-warn'}`}>
               Übernehmen
@@ -353,6 +355,11 @@ function ExerciseCard({
             </>
           ) : (
             kind === 'weight' ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran.' : 'Erstes Mal – schau, was geht.'
+          )}
+          {we.suggestionType && (
+            <span className="ml-auto">
+              <SuggestionInfo name={exercise?.name ?? 'Übung'} type={we.suggestionType} reason={we.suggestionReason} kind={kind} unit={unit} />
+            </span>
           )}
         </p>
       )}

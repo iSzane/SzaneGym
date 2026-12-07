@@ -1,5 +1,5 @@
 // Doppelte Progression – KONZEPT.md Kap. 4. Reine Funktionen, keine Datenbank.
-import type { ProgressionTrigger, SuggestionType } from '@/db/types'
+import type { ProgressionTrigger, SuggestionReason, SuggestionType } from '@/db/types'
 
 export interface PerformedSet {
   weight: number
@@ -33,6 +33,8 @@ export interface Suggestion {
   previousWeight?: number
   /** Ziel-Wdh. je Arbeitssatz (Länge = params.sets) */
   targetReps: number[]
+  /** Begründung – fehlt bei „first“ und nach verworfenem Vorschlag */
+  reason?: SuggestionReason
 }
 
 /** Geschätztes 1RM nach Epley */
@@ -80,6 +82,16 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const canAddWeight = p.weightStep > 0 && weight !== 0
   const repStep = p.repStep ?? 1
   const load = (w: number) => w + (p.loadOffset ?? 0)
+  const reason: SuggestionReason = {
+    weight,
+    reps,
+    repMin: p.repMin,
+    repMax: p.repMax,
+    trigger: p.trigger,
+    step: p.weightStep,
+    atMax: reps.filter((r) => r >= p.repMax).length,
+    noWeightStep: !canAddWeight,
+  }
 
   if (triggerMet(reps, p) && canAddWeight) {
     // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
@@ -92,14 +104,14 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
       const est = Math.floor(30 * (e1rm(load(s.weight), s.reps) / load(next) - 1))
       return clamp(est, p.repMin, p.repMax)
     })
-    return { type: 'weight_up', weight: next, previousWeight: weight, targetReps }
+    return { type: 'weight_up', weight: next, previousWeight: weight, targetReps, reason: { ...reason, veryEasy } }
   }
 
   if (reps.every((r) => r >= p.repMin)) {
     // Körpergewicht oder kein Schritt: über das Maximum hinaus steigern
     const cap = canAddWeight ? p.repMax : Infinity
     const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + repStep, cap))
-    return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps }
+    return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps, reason }
   }
 
   const prevBelow =
@@ -107,7 +119,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   if (prevBelow && canAddWeight) {
     // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
     const next = weight > 0 ? round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05))) : round(weight - p.weightStep)
-    return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin) }
+    return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin), reason }
   }
 
   return {
@@ -115,6 +127,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     weight: weight || undefined,
     previousWeight: weight || undefined,
     targetReps: Array.from({ length: p.sets }, (_, i) => Math.max(p.repMin, lastReps(i))),
+    reason,
   }
 }
 

@@ -138,6 +138,14 @@ export async function setDayShortLabel(dayId: string, label: string, db: SzaneGy
   await touchPlan(day.planId, db)
 }
 
+/** Schriftfarbe des Kürzels setzen (Hex); undefined = Standard */
+export async function setDayLabelColor(dayId: string, color: string | undefined, db: SzaneGymDB = defaultDb): Promise<void> {
+  const day = await db.planDays.get(dayId)
+  if (!day) return
+  await db.planDays.update(dayId, { labelColor: color })
+  await touchPlan(day.planId, db)
+}
+
 export async function deleteDay(dayId: string, db: SzaneGymDB = defaultDb): Promise<void> {
   await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
     const day = await db.planDays.get(dayId)

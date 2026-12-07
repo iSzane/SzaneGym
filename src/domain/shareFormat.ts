@@ -66,6 +66,7 @@ export const planFileSchema = z
           z.object({
             name: z.string().min(1).max(120),
             shortLabel: z.string().max(3).optional(),
+            labelColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
             exercises: z.array(sharedPlanExercise).max(50),
           }),
         )
@@ -126,7 +127,7 @@ export async function exportPlan(planId: string, opts: ExportOptions, db: SzaneG
         ...(pe.setPlans?.length ? { setPlans: pe.setPlans.map((s) => ({ repMin: s.repMin, repMax: s.repMax, ...(opts.includeWeights && s.weight != null ? { weight: s.weight } : {}) })) } : {}),
       })
     }
-    fileDays.push({ name: day.name, ...(day.shortLabel ? { shortLabel: day.shortLabel } : {}), exercises })
+    fileDays.push({ name: day.name, ...(day.shortLabel ? { shortLabel: day.shortLabel } : {}), ...(day.labelColor ? { labelColor: day.labelColor } : {}), exercises })
   }
 
   return {
@@ -325,7 +326,7 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
     // 3. Tage + Übungen
     for (const [dayIndex, day] of file.plan.days.entries()) {
       const dayId = newId()
-      await db.planDays.add({ id: dayId, planId: plan.id, name: day.name, shortLabel: day.shortLabel || undefined, orderIndex: dayIndex })
+      await db.planDays.add({ id: dayId, planId: plan.id, name: day.name, shortLabel: day.shortLabel || undefined, labelColor: day.labelColor, orderIndex: dayIndex })
       const rows: PlanExercise[] = day.exercises.map((e, i) => ({
         id: newId(),
         planDayId: dayId,
