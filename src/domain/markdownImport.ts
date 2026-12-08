@@ -169,7 +169,13 @@ const stripTitle = (s: string) => clean(s.replace(/^#+\s*/, '')).replace(/:$/, '
  * sowie Übungen in Markdown-Tabellen oder Listen („Name – 3 × 8–12 · Pause 2:30 · 60 kg“).
  */
 export function parseMarkdownPlan(input: string): MdPlan {
-  const lines = input.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n')
+  // Aus Word/Webseiten kopierte Tabellen sind tabulatorgetrennt → wie Markdown-Tabellen behandeln
+  const lines = input
+    .replace(/^﻿/, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => (/\t.*\t/.test(l.trim()) ? `| ${l.trim().split(/	+/).join(' | ')} |` : l))
+  let titleLine: string | undefined
   interface Block {
     name: string
     exercises: MdExercise[]
@@ -212,6 +218,10 @@ export function parseMarkdownPlan(input: string): MdPlan {
       add(ex)
       continue
     }
+    if (!cur && titleLine === undefined && !DAY_WORD.test(line) && !/^(?:\*\*|__)|[:!.,?]/.test(line) && line.length <= 60 && !/\d\s*(?:[x×]|sätze|sets)/i.test(line)) {
+      titleLine = clean(line)
+      continue
+    }
     const bold = line.match(/^(?:\*\*|__)(.+?)(?:\*\*|__):?\s*$/)
     if (bold) open(clean(bold[1]!).replace(/:$/, ''))
     else if (DAY_WORD.test(line) || (line.endsWith(':') && line.length <= 60 && !/\d\s*[x×]/.test(line))) open(clean(line).replace(/:$/, ''))
@@ -221,6 +231,9 @@ export function parseMarkdownPlan(input: string): MdPlan {
   // Eine Überschrift ganz am Anfang ohne eigene Übungen ist der Plantitel
   if (blocks.length > 1 && blocks[0]!.exercises.length === 0) {
     name = clean(blocks[0]!.name.replace(/^(?:trainingsplan|plan|programm|workout)\s*[:–—-]\s*/i, '')) || name
+  }
+  if (name === 'Importierter Plan' && titleLine && blocks.some((b) => b.exercises.length)) {
+    name = titleLine.replace(/^(?:trainingsplan|plan|programm|workout)\s*[:–—-]\s*/i, '') || name
   }
   return { name, days: blocks.filter((b) => b.exercises.length > 0).map((b) => ({ name: b.name, exercises: b.exercises })) }
 }

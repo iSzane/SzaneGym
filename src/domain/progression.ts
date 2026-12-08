@@ -96,6 +96,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     step: p.weightStep,
     atMax: reps.filter((r) => r >= p.repMax).length,
     noWeightStep: !canAddWeight,
+    ...(stack ? { machine: true } : {}),
   }
 
   if (triggerMet(reps, p) && canAddWeight) {

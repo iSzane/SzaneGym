@@ -155,3 +155,26 @@ describe('Prompt für Claude', () => {
     expect(parseMarkdownPlan(p.split('Regeln:')[0]!).days[0]!.exercises).toHaveLength(2)
   })
 })
+
+describe('Tabelle aus Claude kopiert (Tabulator, ohne Markdown)', () => {
+  const PASTE = [
+    'OK / UK Claude',
+    'Tag A – Oberkörper 1',
+    'Übung\tSätze\tWdh\tPause\tGewicht',
+    'Bankdrücken (Langhantel)\t3\t6–10\t2:30\t–',
+    'Langhantelrudern\t3\t6–10\t2:30\t–',
+    'Tag B – Unterkörper 1',
+    'Übung\tSätze\tWdh\tPause\tGewicht',
+    'Beinpresse\t3\t10–15\t2:00\t–',
+    'Unterarmstütz (Plank)\t2\t45–60 s\t1:00\t–',
+  ].join('\n')
+
+  it('erkennt Titel, Tage und Übungen', () => {
+    const plan = parseMarkdownPlan(PASTE)
+    expect(plan.name).toBe('OK / UK Claude')
+    expect(plan.days.map((d) => [d.name, d.exercises.length])).toEqual([['Tag A – Oberkörper 1', 2], ['Tag B – Unterkörper 1', 2]])
+    expect(plan.days[0]!.exercises[0]).toMatchObject({ rawName: 'Bankdrücken (Langhantel)', sets: 3, repMin: 6, repMax: 10, restSeconds: 150 })
+    expect(plan.days[1]!.exercises[1]).toMatchObject({ rawName: 'Unterarmstütz (Plank)', sets: 2, repMin: 45, repMax: 60, restSeconds: 60 })
+    expect(isTextPlan(PASTE)).toBe(true)
+  })
+})

@@ -152,6 +152,8 @@ export interface SuggestionReason {
   veryEasy?: boolean
   /** Kein Gewicht zum Steigern (reines Körpergewicht bzw. Schritt 0) */
   noWeightStep?: boolean
+  /** Die Steigerung folgt den Gewichtsstufen eines Geräts */
+  machine?: boolean
 }
 
 export type SuggestionType = 'weight_up' | 'reps_up' | 'weight_down' | 'hold'

@@ -31,8 +31,8 @@ export function explainSuggestion(
   if (type === 'weight_up') {
     return [
       `Letztes Mal${at}: ${reps}. Damit haben ${r.atMax} von ${n} Sätzen das Maximum von ${r.repMax} ${noun} erreicht.`,
-      `Deine Regel – ${RULES[r.trigger]} – ist erfüllt. Darum ist es Zeit für mehr Gewicht (+${stepText}${next != null && !time ? ` → ${formatLoad(kind, next, unit)}` : ''}).`,
-      ...(r.veryEasy ? ['Du warst mit RIR 4 oder mehr weit vom Muskelversagen entfernt – deshalb ist der Schritt doppelt so groß.'] : []),
+      `Deine Regel – ${RULES[r.trigger]} – ist erfüllt. Darum ist es Zeit für mehr Gewicht (${r.machine ? 'nächste Stufe des Geräts' : `+${stepText}`}${next != null && !time ? ` → ${formatLoad(kind, next, unit)}` : ''}).`,
+      ...(r.veryEasy ? ['Du warst mit RIR 4 oder mehr weit vom Muskelversagen entfernt – deshalb ist der Schritt doppelt so groß' + (r.machine ? ' (zwei Stufen des Geräts).' : '.')] : []),
       'Das Wiederholungsziel ist niedriger als zuletzt, weil das neue Gewicht schwerer ist. Die App rechnet es aus deiner letzten Leistung (geschätztes 1RM) um.',
     ]
   }
@@ -40,13 +40,14 @@ export function explainSuggestion(
     if (r.noWeightStep) {
       return [
         `Letztes Mal${at}: ${reps}.`,
-        'Bei dieser Übung gibt es kein Gewicht zum Steigern (reines Körpergewicht bzw. kein Gewichtsschritt eingestellt). Deshalb steigerst du die ' + noun + ': pro Satz eine mehr als beim letzten Mal.',
+        'Bei dieser Übung gibt es kein Gewicht zum Steigern (reines Körpergewicht bzw. kein Gewichtsschritt eingestellt). Deshalb steigerst du die ' + noun + ': pro Satz eine mehr als beim letzten Mal – bei Reserve (RIR 1–3) entsprechend mehr: 1 RIR = +1, 2 RIR = +2, 3 RIR = +3.',
       ]
     }
     return [
       `Letztes Mal${at}: ${reps}. Alle Sätze liegen im Zielbereich (${range}), aber das Maximum von ${r.repMax} haben erst ${r.atMax} von ${n} Sätzen erreicht.`,
       `Regel – ${RULES[r.trigger]}. Sie ist noch nicht erfüllt.`,
       'Erst Wiederholungen aufbauen, dann Gewicht: Ziel ist pro Satz eine Wiederholung mehr als zuletzt.',
+      'RIR-Regel: Hattest du zuletzt noch Reserve (RIR 1–3), ist das Ziel so viele Wiederholungen mehr, wie du noch übrig hattest – 1 RIR = +1, 2 RIR = +2, 3 RIR = +3 (höchstens bis zum Maximum).',
     ]
   }
   if (type === 'weight_down') {
