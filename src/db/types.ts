@@ -108,6 +108,8 @@ export interface Machine {
   /** Einstellbare Gewichte in kg, aufsteigend – leer = noch nicht erfasst */
   weights: number[]
   notes?: string
+  /** Eingestellte Sitzhöhe bzw. Sitzposition (frei, z. B. „4“ oder „Stufe 3 + Rückenlehne 2“) */
+  seatHeight?: string
   updatedAt: number
 }
 
@@ -255,6 +257,8 @@ export interface Settings {
   seedVersion: number
   /** Standardplan wurde beim ersten Start schon angelegt (bzw. es gab schon Pläne) */
   defaultPlanCreated?: boolean
+  /** Eigene Sterne: Übungs-ID → true/false (überschreibt die Empfehlung aus dem Katalog) */
+  starOverrides?: Record<string, boolean>
 }
 
 export interface SettingRow<K extends keyof Settings = keyof Settings> {

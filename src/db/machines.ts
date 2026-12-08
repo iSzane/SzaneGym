@@ -76,7 +76,7 @@ export async function addCustomMachine(name: string, kind: Machine['kind'] = 'ot
   return machine
 }
 
-export async function updateMachine(id: string, changes: Partial<Pick<Machine, 'name' | 'brand' | 'kind' | 'weights' | 'notes' | 'exerciseKeys'>>, db: SzaneGymDB = defaultDb): Promise<void> {
+export async function updateMachine(id: string, changes: Partial<Pick<Machine, 'name' | 'brand' | 'kind' | 'weights' | 'notes' | 'seatHeight' | 'exerciseKeys'>>, db: SzaneGymDB = defaultDb): Promise<void> {
   const next = { ...changes, updatedAt: Date.now() }
   if (changes.weights) next.weights = normalizeWeights(changes.weights)
   await db.machines.update(id, next)
@@ -90,4 +90,13 @@ export async function deleteMachine(id: string, db: SzaneGymDB = defaultDb): Pro
       delete pe.machineId
     })
   })
+}
+
+/** Planübung diesem Gerät zuweisen (ersetzt ein anderes Gerät dieser Übung) bzw. mit undefined lösen */
+export async function assignMachine(planExerciseId: string, machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<void> {
+  const pe = await db.planExercises.get(planExerciseId)
+  if (!pe) return
+  await db.planExercises.update(planExerciseId, { machineId })
+  const day = await db.planDays.get(pe.planDayId)
+  if (day) await db.plans.update(day.planId, { updatedAt: Date.now() })
 }

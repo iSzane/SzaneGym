@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
-import { deleteCustomExercise, exerciseUsage } from '@/db/exercises'
+import { deleteCustomExercise, exerciseUsage, isStarred } from '@/db/exercises'
 import { useSettings } from '@/db/settings'
 import { exerciseSeries } from '@/db/stats'
 import type { Exercise } from '@/db/types'
@@ -38,7 +38,7 @@ export function ExerciseDetailSheet({ exercise, onClose }: { exercise: Exercise 
         {exercise && (
           <div className="space-y-4">
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-              {exercise.isRecommended && <Star className="size-4 fill-accent text-accent" aria-label="Empfohlen" />}
+              {isStarred(exercise, settings?.starOverrides) && <Star className="size-4 fill-accent text-accent" aria-label="Favorit" />}
               {MUSCLE_LABELS[exercise.primaryMuscle]}
               {exercise.secondaryMuscles.length > 0 && ` (+ ${exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')})`} ·{' '}
               {EQUIPMENT_LABELS[exercise.equipment]} · {exercise.category === 'compound' ? 'Grundübung' : 'Isolationsübung'}

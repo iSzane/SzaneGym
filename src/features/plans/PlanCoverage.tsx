@@ -58,20 +58,6 @@ export function PlanCoverage({ planId }: { planId: string }) {
     : []
   const toggle = (m: Muscle) => setSelected(selected === m ? null : m)
 
-  const chip = (id: string | null, label: string) => (
-    <button
-      key={id ?? 'all'}
-      aria-pressed={dayId === id}
-      onClick={() => {
-        setDayId(id)
-        setSelected(null)
-      }}
-      className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-bold whitespace-nowrap ${dayId === id ? 'bg-text text-bg' : 'bg-surface-2 text-muted'}`}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <section aria-label="Muskelabdeckung" className="space-y-2.5 rounded-[20px] bg-surface p-3.5">
       <div>
@@ -80,10 +66,22 @@ export function PlanCoverage({ planId }: { planId: string }) {
       </div>
 
       {days.length > 1 && (
-        <div role="group" aria-label="Trainingstag" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {chip(null, 'Ganzer Plan')}
-          {days.map((d) => chip(d.id, d.name))}
-        </div>
+        <select
+          value={dayId ?? ''}
+          onChange={(e) => {
+            setDayId(e.target.value || null)
+            setSelected(null)
+          }}
+          aria-label="Trainingstag"
+          className="h-11 w-full rounded-xl bg-surface-2 px-3 text-sm font-semibold outline-none"
+        >
+          <option value="">Ganzer Plan</option>
+          {days.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
       )}
 
       <BodyFigures colorOf={colorOf} selected={selected} onSelect={toggle} />

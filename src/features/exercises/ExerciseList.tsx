@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Search, Star, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '@/db/db'
+import { isStarred, setStarred } from '@/db/exercises'
 import { useSettings } from '@/db/settings'
 import { exerciseOverviews } from '@/db/stats'
 import { MUSCLES, type Exercise, type Muscle } from '@/db/types'
@@ -31,6 +32,7 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
   const [detail, setDetail] = useState<Exercise | null>(null)
   const settings = useSettings()
   const unit = settings?.unit ?? 'kg'
+  const overrides = settings?.starOverrides
   const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), [])
   // Zuletzt benutztes Gewicht je Übung
   const lastById = useLiveQuery(async () => new Map((await exerciseOverviews()).map((o) => [o.exerciseId, o])), [])
@@ -39,11 +41,11 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
     // Jedes Suchwort muss irgendwo vorkommen (Name, Muskel, Equipment) – „seitheben maschine“ findet „Seitheben (Maschine)“
     const words = query.toLowerCase().split(/[\s()]+/).filter(Boolean)
     return (exercises ?? []).filter((e) => {
-      if (e.archivedAt || (muscle && e.primaryMuscle !== muscle) || (onlyRecommended && !e.isRecommended)) return false
+      if (e.archivedAt || (muscle && e.primaryMuscle !== muscle) || (onlyRecommended && !isStarred(e, overrides))) return false
       const haystack = `${e.name} ${MUSCLE_LABELS[e.primaryMuscle]} ${EQUIPMENT_LABELS[e.equipment]}`.toLowerCase()
       return words.every((w) => haystack.includes(w))
     })
-  }, [exercises, query, muscle, onlyRecommended])
+  }, [exercises, query, muscle, onlyRecommended, overrides])
 
   return (
     <>
@@ -58,18 +60,27 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
         />
       </label>
 
-      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        <Chip active={onlyRecommended} onClick={() => setOnlyRecommended(!onlyRecommended)}>
-          ⭐ Empfohlen
-        </Chip>
-        <Chip active={muscle === null} onClick={() => setMuscle(null)}>
-          Alle
-        </Chip>
-        {MUSCLES.map((m) => (
-          <Chip key={m} active={muscle === m} onClick={() => setMuscle(muscle === m ? null : m)}>
-            {MUSCLE_LABELS[m]}
-          </Chip>
-        ))}
+      <div className="mb-4 flex gap-2">
+        <select
+          value={muscle ?? ''}
+          onChange={(e) => setMuscle((e.target.value || null) as Muscle | null)}
+          aria-label="Muskelgruppe"
+          className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-sm font-semibold outline-none"
+        >
+          <option value="">Alle Muskelgruppen</option>
+          {MUSCLES.map((m) => (
+            <option key={m} value={m}>
+              {MUSCLE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+        <button
+          aria-pressed={onlyRecommended}
+          onClick={() => setOnlyRecommended(!onlyRecommended)}
+          className={`h-11 shrink-0 rounded-xl px-4 text-sm font-semibold ${onlyRecommended ? 'bg-accent text-bg' : 'bg-surface text-muted'}`}
+        >
+          ⭐ Favoriten
+        </button>
       </div>
 
       <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-surface">
@@ -79,7 +90,6 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
               <div className="flex items-center gap-2">
                 <span className="flex-1 font-medium">{e.name}</span>
                 {e.isCustom && <UserRound className="size-4 text-muted" aria-label="Eigene Übung" />}
-                {e.isRecommended && <Star className="size-4 fill-accent text-accent" aria-label="Empfohlen" />}
                 {onPick && (
                   <span className="flex size-9 items-center justify-center rounded-full bg-accent/15 text-accent">
                     <Plus className="size-5" />
@@ -99,16 +109,18 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
             </>
           )
           return (
-            <li key={e.id}>
-              {onPick ? (
-                <button onClick={() => onPick(e)} className="w-full p-4 text-left active:bg-surface-2">
-                  {content}
-                </button>
-              ) : (
-                <button onClick={() => setDetail(e)} className="w-full p-4 text-left active:bg-surface-2">
-                  {content}
-                </button>
-              )}
+            <li key={e.id} className="flex items-stretch">
+              <button onClick={() => (onPick ? onPick(e) : setDetail(e))} className="min-w-0 flex-1 p-4 pr-1 text-left active:bg-surface-2">
+                {content}
+              </button>
+              <button
+                onClick={() => void setStarred(e, !isStarred(e, overrides))}
+                aria-pressed={isStarred(e, overrides)}
+                aria-label={isStarred(e, overrides) ? `${e.name} aus Favoriten entfernen` : `${e.name} zu Favoriten`}
+                className="flex w-12 shrink-0 items-center justify-center active:bg-surface-2"
+              >
+                <Star className={`size-5 ${isStarred(e, overrides) ? 'fill-accent text-accent' : 'text-muted'}`} />
+              </button>
             </li>
           )
         })}
@@ -116,16 +128,5 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
       </ul>
       <ExerciseDetailSheet exercise={detail} onClose={() => setDetail(null)} />
     </>
-  )
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium ${active ? 'bg-accent text-bg' : 'bg-surface text-muted'}`}
-    >
-      {children}
-    </button>
   )
 }

@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, Cloud, Plus, Search } from 'lucide-react'
+import { ChevronRight, Cloud, Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { PageHeader, headerButton } from '@/components/ui/PageHeader'
+import { ConfirmSheet } from '@/components/ui/Sheet'
+import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
-import { addCatalogMachine, addCustomMachine, loadCatalog, refreshCatalog, type CatalogEntry, type MachineCatalog } from '@/db/machines'
+import { addCatalogMachine, addCustomMachine, deleteMachine, loadCatalog, refreshCatalog, type CatalogEntry, type MachineCatalog } from '@/db/machines'
 import type { Machine } from '@/db/types'
 import { formatNumber } from '@/lib/format'
 import { MachineSheet } from './MachineSheet'
@@ -15,12 +17,28 @@ function weightsSummary(m: Machine): string {
   return `${formatNumber(m.weights[0]!)}–${formatNumber(m.weights[m.weights.length - 1]!)} kg · ${m.weights.length} Stufen`
 }
 
+function removeText(m: Machine, planUses: number): string {
+  const parts = [`„${m.name}“ wird aus „Meine Geräte“ entfernt.`]
+  if (m.weights.length) parts.push(`Die ${m.weights.length} erfassten Stufen gehen verloren.`)
+  if (planUses) parts.push(`${planUses} Planübung${planUses === 1 ? '' : 'en'} verlier${planUses === 1 ? 't' : 'en'} die Zuordnung und nutzen wieder den freien Gewichtsschritt.`)
+  if (m.catalogKey) parts.push('Du kannst es jederzeit wieder aus dem Katalog hinzufügen.')
+  parts.push('Trainings und Verlauf bleiben unverändert.')
+  return parts.join(' ')
+}
+
 /** Gerätekatalog: eigene Geräte mit ihren echten Gewichtsstufen + Online-Katalog (z. B. Hammer Strength) */
 export function MachinesPage() {
   const mine = useLiveQuery(() => db.machines.orderBy('name').toArray(), [])
   const [catalog, setCatalog] = useState<MachineCatalog>(() => loadCatalog())
   const [query, setQuery] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Machine | null>(null)
+  // Wie viele Planübungen nutzen welches Gerät?
+  const usage = useLiveQuery(async () => {
+    const counts = new Map<string, number>()
+    await db.planExercises.each((pe) => pe.machineId && counts.set(pe.machineId, (counts.get(pe.machineId) ?? 0) + 1))
+    return counts
+  }, [])
   const [status, setStatus] = useState<{ busy: boolean; text?: string }>({ busy: false })
 
   const q = query.trim().toLowerCase()
@@ -44,7 +62,11 @@ export function MachinesPage() {
     }
   }
 
-  const add = async (entry: CatalogEntry) => setOpenId((await addCatalogMachine(entry)).id)
+  // Hinzufügen bleibt in der Liste: das Gerät wandert nach „Meine Geräte“, die Stufen erfasst du danach per Antippen
+  const add = async (entry: CatalogEntry) => {
+    await addCatalogMachine(entry)
+    toast(`„${entry.name}“ zu „Meine Geräte“ hinzugefügt – tippe es an, um die Stufen einzutragen`)
+  }
   const addOwn = async () => setOpenId((await addCustomMachine(query.trim() || 'Neues Gerät')).id)
 
   return (
@@ -79,15 +101,25 @@ export function MachinesPage() {
             <p className="rounded-2xl bg-surface px-3.5 py-3 text-[13px] text-muted">{mine?.length ? 'Kein Treffer.' : 'Noch keine Geräte – wähle unten eins aus dem Katalog.'}</p>
           ) : (
             mineShown.map((m) => (
-              <button key={m.id} onClick={() => setOpenId(m.id)} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 text-left active:bg-surface-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">{m.name}</span>
-                  <span className="block truncate text-[11px] text-muted">
-                    {[m.brand, m.series, KIND_LABELS[m.kind]].filter(Boolean).join(' · ')} · <span className={m.weights.length ? '' : 'text-warn'}>{weightsSummary(m)}</span>
+              <div key={m.id} className="flex items-stretch overflow-hidden rounded-2xl bg-surface">
+                <button onClick={() => setOpenId(m.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-3 text-left active:bg-surface-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold">{m.name}</span>
+                    <span className="block truncate text-[11px] text-muted">
+                      {[m.brand, m.series, KIND_LABELS[m.kind]].filter(Boolean).join(' · ')} · <span className={m.weights.length ? '' : 'text-warn'}>{weightsSummary(m)}</span>
+                      {m.seatHeight ? ` · Sitz ${m.seatHeight}` : ''}
+                    </span>
                   </span>
-                </span>
-                <ChevronRight className="size-5 shrink-0 text-muted" />
-              </button>
+                  <ChevronRight className="size-5 shrink-0 text-muted" />
+                </button>
+                <button
+                  onClick={() => setRemoving(m)}
+                  aria-label={`${m.name} entfernen`}
+                  className="flex w-12 shrink-0 items-center justify-center border-l border-border text-muted active:bg-surface-2"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
             ))
           )}
           <button onClick={() => void addOwn()} className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted">
@@ -110,6 +142,19 @@ export function MachinesPage() {
         </section>
       </div>
       <MachineSheet machineId={openId} onClose={() => setOpenId(null)} />
+      <ConfirmSheet
+        open={!!removing}
+        onClose={() => setRemoving(null)}
+        title="Gerät entfernen?"
+        text={removing ? removeText(removing, usage?.get(removing.id) ?? 0) : ''}
+        confirmLabel="Entfernen"
+        danger
+        onConfirm={() => {
+          if (!removing) return
+          void deleteMachine(removing.id)
+          toast(`„${removing.name}“ entfernt`)
+        }}
+      />
     </>
   )
 }

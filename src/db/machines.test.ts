@@ -98,3 +98,42 @@ describe('Gerätekatalog', () => {
     expect(await db.machines.count()).toBe(1)
   })
 })
+
+describe('Sterne in der Übungsliste', () => {
+  it('eigener Stern überschreibt die Empfehlung; Rücksetzen entfernt den Eintrag', async () => {
+    const { isStarred, setStarred } = await import('./exercises')
+    const { getSettings } = await import('./settings')
+    const db = await freshDb()
+    const rec = { id: 'a', isRecommended: true }
+    const plain = { id: 'b', isRecommended: false }
+    await setStarred(rec, false, db)
+    await setStarred(plain, true, db)
+    const o = (await getSettings(db)).starOverrides
+    expect(o).toEqual({ a: false, b: true })
+    expect(isStarred(rec, o)).toBe(false)
+    expect(isStarred(plain, o)).toBe(true)
+    await setStarred(rec, true, db)
+    expect((await getSettings(db)).starOverrides).toEqual({ b: true })
+    expect(isStarred(rec, undefined)).toBe(true)
+  })
+})
+
+describe('Übungen einem Gerät zuweisen', () => {
+  it('zuweisen, ersetzen, lösen; Sitzhöhe wird gespeichert', async () => {
+    const { assignMachine } = await import('./machines')
+    const db = await freshDb()
+    const a = await addCustomMachine('A', 'selectorized', db)
+    const b = await addCustomMachine('B', 'selectorized', db)
+    await updateMachine(a.id, { seatHeight: 'Sitz 4' }, db)
+    expect((await db.machines.get(a.id))!.seatHeight).toBe('Sitz 4')
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'A', db)
+    const pe = await addExerciseToDay(day.id, ex('chest_press_machine'), db)
+    await assignMachine(pe.id, a.id, db)
+    expect((await db.planExercises.get(pe.id))!.machineId).toBe(a.id)
+    await assignMachine(pe.id, b.id, db)
+    expect((await db.planExercises.get(pe.id))!.machineId).toBe(b.id)
+    await assignMachine(pe.id, undefined, db)
+    expect((await db.planExercises.get(pe.id))!.machineId).toBeUndefined()
+  })
+})
