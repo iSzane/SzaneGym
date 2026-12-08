@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import { normalizeWeights } from '@/domain/machines'
+import { newId } from '@/lib/id'
+import { db as defaultDb, type SzaneGymDB } from './db'
+import bundled from './seed/machines.json'
+import type { Machine } from './types'
+
+/** Eintrag im Online-Katalog (ohne Gewichtsstufen – die sind je Gym verschieden) */
+export const catalogEntrySchema = z.object({
+  key: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  brand: z.string().max(80).default(''),
+  series: z.string().max(80).optional(),
+  kind: z.enum(['selectorized', 'plate_loaded', 'other']).default('other'),
+  exerciseKeys: z.array(z.string()).default([]),
+})
+export type CatalogEntry = z.infer<typeof catalogEntrySchema>
+
+const catalogSchema = z.object({ version: z.number(), machines: z.array(catalogEntrySchema) })
+export type MachineCatalog = z.infer<typeof catalogSchema>
+
+/** Der Katalog liegt im öffentlichen Repository – so lässt er sich ohne neue App-Version aktualisieren */
+export const CATALOG_URL = 'https://raw.githubusercontent.com/iSzane/SzaneGym/main/src/db/seed/machines.json'
+const CACHE_KEY = 'szanegym.machineCatalog'
+
+export function parseCatalog(json: unknown): MachineCatalog | null {
+  const r = catalogSchema.safeParse(json)
+  return r.success ? r.data : null
+}
+
+export const BUNDLED_CATALOG: MachineCatalog = parseCatalog(bundled) ?? { version: 0, machines: [] }
+
+/** Neuere Online-Fassung (zuletzt geladen) oder die eingebaute */
+export function loadCatalog(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): MachineCatalog {
+  try {
+    const cached = parseCatalog(JSON.parse(storage?.getItem(CACHE_KEY) ?? 'null'))
+    if (cached && cached.version >= BUNDLED_CATALOG.version) return cached
+  } catch {
+    // kaputter Cache → eingebaute Fassung
+  }
+  return BUNDLED_CATALOG
+}
+
+/** Lädt den Katalog online. Gibt die neue Fassung zurück oder wirft einen Fehler (z. B. offline). */
+export async function refreshCatalog(fetchFn: typeof fetch = fetch, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): Promise<MachineCatalog> {
+  const res = await fetchFn(CATALOG_URL, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`Katalog nicht erreichbar (${res.status})`)
+  const catalog = parseCatalog(await res.json())
+  if (!catalog) throw new Error('Der Katalog hat ein unbekanntes Format.')
+  storage?.setItem(CACHE_KEY, JSON.stringify(catalog))
+  return catalog
+}
+
+/** Katalog-Gerät zu „Meine Geräte“ hinzufügen. Gewichtsstufen bleiben leer, bis sie erfasst werden. */
+export async function addCatalogMachine(entry: CatalogEntry, db: SzaneGymDB = defaultDb): Promise<Machine> {
+  const existing = await db.machines.where('catalogKey').equals(entry.key).first()
+  if (existing) return existing
+  const machine: Machine = {
+    id: newId(),
+    catalogKey: entry.key,
+    name: entry.name,
+    brand: entry.brand,
+    series: entry.series,
+    kind: entry.kind,
+    exerciseKeys: entry.exerciseKeys,
+    weights: [],
+    updatedAt: Date.now(),
+  }
+  await db.machines.add(machine)
+  return machine
+}
+
+export async function addCustomMachine(name: string, kind: Machine['kind'] = 'other', db: SzaneGymDB = defaultDb): Promise<Machine> {
+  const machine: Machine = { id: newId(), name: name.trim() || 'Gerät', brand: '', kind, exerciseKeys: [], weights: [], updatedAt: Date.now() }
+  await db.machines.add(machine)
+  return machine
+}
+
+export async function updateMachine(id: string, changes: Partial<Pick<Machine, 'name' | 'brand' | 'kind' | 'weights' | 'notes' | 'exerciseKeys'>>, db: SzaneGymDB = defaultDb): Promise<void> {
+  const next = { ...changes, updatedAt: Date.now() }
+  if (changes.weights) next.weights = normalizeWeights(changes.weights)
+  await db.machines.update(id, next)
+}
+
+/** Löscht das Gerät; Planübungen verlieren nur die Verknüpfung (Gewichte im Verlauf bleiben unberührt). */
+export async function deleteMachine(id: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.machines, db.planExercises], async () => {
+    await db.machines.delete(id)
+    await db.planExercises.filter((pe) => pe.machineId === id).modify((pe) => {
+      delete pe.machineId
+    })
+  })
+}

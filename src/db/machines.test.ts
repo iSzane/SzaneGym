@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { exportBackup, parseBackup, restoreBackup } from '@/domain/backup'
+import { freshDb } from '@/test/testDb'
+import { addCatalogMachine, addCustomMachine, BUNDLED_CATALOG, deleteMachine, loadCatalog, parseCatalog, refreshCatalog, updateMachine } from './machines'
+import { addDay, addExerciseToDay, createPlan, getDayExercises, swapPlanExercise } from './plans'
+import { BUILTIN_EXERCISES } from './seed/exercises'
+import { planDaySuggestions } from './workouts'
+
+const ex = (key: string) => BUILTIN_EXERCISES.find((e) => e.key === key)!
+
+describe('Gerätekatalog', () => {
+  it('eingebauter Katalog ist gültig und verweist nur auf vorhandene Übungen', () => {
+    const keys = new Set(BUILTIN_EXERCISES.map((e) => e.key))
+    expect(BUNDLED_CATALOG.machines.length).toBeGreaterThan(10)
+    const catalogKeys = BUNDLED_CATALOG.machines.map((m) => m.key)
+    expect(new Set(catalogKeys).size).toBe(catalogKeys.length)
+    for (const m of BUNDLED_CATALOG.machines) for (const k of m.exerciseKeys) expect(keys.has(k), `${m.key} → ${k}`).toBe(true)
+  })
+
+  it('lehnt fremde Formate ab; Online-Katalog wird nur bei neuerer Version genutzt', async () => {
+    expect(parseCatalog({ foo: 1 })).toBeNull()
+    const store = new Map<string, string>()
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    expect(loadCatalog(storage)).toBe(BUNDLED_CATALOG)
+    const online = { version: BUNDLED_CATALOG.version + 1, machines: [{ key: 'x', name: 'X', brand: 'B', kind: 'other', exerciseKeys: [] }] }
+    const fetchFn = (async () => ({ ok: true, status: 200, json: async () => online })) as unknown as typeof fetch
+    expect((await refreshCatalog(fetchFn, storage)).machines).toHaveLength(1)
+    expect(loadCatalog(storage).machines[0]!.key).toBe('x')
+    store.set('szanegym.machineCatalog', '{kaputt')
+    expect(loadCatalog(storage)).toBe(BUNDLED_CATALOG)
+    await expect(refreshCatalog((async () => ({ ok: false, status: 404 })) as unknown as typeof fetch, storage)).rejects.toThrow()
+  })
+
+  it('Katalog-Gerät hinzufügen: einmalig, ohne erfundene Stufen', async () => {
+    const db = await freshDb()
+    const entry = BUNDLED_CATALOG.machines[0]!
+    const a = await addCatalogMachine(entry, db)
+    const b = await addCatalogMachine(entry, db)
+    expect(b.id).toBe(a.id)
+    expect(await db.machines.count()).toBe(1)
+    expect(a.weights).toEqual([])
+  })
+
+  it('Stufen werden sortiert gespeichert; Löschen entfernt nur die Verknüpfung', async () => {
+    const db = await freshDb()
+    const m = await addCustomMachine('Brustpresse', 'selectorized', db)
+    await updateMachine(m.id, { weights: [60, 40, 50, 50] }, db)
+    expect((await db.machines.get(m.id))!.weights).toEqual([40, 50, 60])
+
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'A', db)
+    const pe = await addExerciseToDay(day.id, ex('chest_press_machine'), db)
+    await db.planExercises.update(pe.id, { machineId: m.id })
+    await deleteMachine(m.id, db)
+    expect(await db.machines.count()).toBe(0)
+    const [after] = await getDayExercises(day.id, db)
+    expect(after!.machineId).toBeUndefined()
+    expect(after!.exerciseId).toBe(pe.exerciseId)
+  })
+
+  it('Übung tauschen löst die Geräte-Zuordnung', async () => {
+    const db = await freshDb()
+    const m = await addCustomMachine('G', 'selectorized', db)
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'A', db)
+    const pe = await addExerciseToDay(day.id, ex('chest_press_machine'), db)
+    await db.planExercises.update(pe.id, { machineId: m.id })
+    const swapped = await swapPlanExercise(pe.id, ex('incline_press_machine'), db)
+    expect(swapped.machineId).toBeUndefined()
+  })
+
+  it('Trainingsvorschlag nutzt die Stufen des Geräts', async () => {
+    const db = await freshDb()
+    const m = await addCustomMachine('Presse', 'selectorized', db)
+    await updateMachine(m.id, { weights: [40, 50, 60, 70] }, db)
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'A', db)
+    const pe = await addExerciseToDay(day.id, ex('chest_press_machine'), db)
+    await db.planExercises.update(pe.id, { machineId: m.id, startWeight: 50, repMin: 8, repMax: 12, sets: 2 })
+    const [first] = await planDaySuggestions(day.id, db)
+    expect(first!.suggestion.weight).toBe(50)
+  })
+
+  it('Backup enthält Geräte; ältere Backups lassen Geräte unverändert', async () => {
+    const db = await freshDb()
+    const m = await addCustomMachine('Presse', 'selectorized', db)
+    await updateMachine(m.id, { weights: [40, 50] }, db)
+    const backup = await exportBackup(db)
+    expect((backup.data.machines as unknown[]).length).toBe(1)
+
+    await db.machines.clear()
+    await restoreBackup(parseBackup(JSON.stringify(backup)), db)
+    expect((await db.machines.toArray())[0]!.weights).toEqual([40, 50])
+
+    const old = JSON.parse(JSON.stringify(backup)) as { data: { machines?: unknown } }
+    delete old.data.machines
+    await restoreBackup(parseBackup(JSON.stringify(old)), db)
+    expect(await db.machines.count()).toBe(1)
+  })
+})

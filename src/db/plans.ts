@@ -253,6 +253,7 @@ export async function swapPlanExercise(id: string, exercise: Exercise, db: Szane
           weightStep: base.weightStep,
           notes: '',
           startWeight: undefined,
+          machineId: undefined,
           setPlans: old.setPlans?.map(({ repMin, repMax }) => ({ repMin, repMax })),
         }
     await db.planExercises.put(next)

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { generateStack, normalizeWeights, parseWeights, stepDown, stepUp, typicalStep } from './machines'
+import { suggestNext, type ProgressionParams } from './progression'
+
+describe('Gewichtsstufen', () => {
+  it('erzeugt gleichmäßige Stapel', () => {
+    expect(generateStack(10, 10, 50)).toEqual([10, 20, 30, 40, 50])
+    expect(generateStack(2.5, 2.5, 10)).toEqual([2.5, 5, 7.5, 10])
+    expect(generateStack(10, 0, 50)).toEqual([])
+    expect(generateStack(50, 10, 20)).toEqual([])
+  })
+
+  it('liest Listen mit Komma, Leerzeichen und Dezimalkomma', () => {
+    expect(parseWeights('40, 50, 60, 70')).toEqual([40, 50, 60, 70])
+    expect(parseWeights('40,50,60,70')).toEqual([40, 50, 60, 70])
+    expect(parseWeights('10 20;30\n42,5')).toEqual([10, 20, 30, 42.5])
+    expect(parseWeights('70, 40, 40, x, -5, 0')).toEqual([40, 70])
+    expect(normalizeWeights([5, 1, 5])).toEqual([1, 5])
+  })
+
+  it('findet die nächsten Stufen', () => {
+    const w = [40, 50, 60, 70]
+    expect(stepUp(w, 50)).toBe(60)
+    expect(stepUp(w, 55)).toBe(60)
+    expect(stepUp(w, 50, 2)).toBe(70)
+    expect(stepUp(w, 50, 5)).toBe(70)
+    expect(stepUp(w, 70)).toBeUndefined()
+    expect(stepDown(w, 50)).toBe(40)
+    expect(stepDown(w, 40)).toBeUndefined()
+    expect(typicalStep(w)).toBe(10)
+    expect(typicalStep([5])).toBeUndefined()
+  })
+})
+
+describe('Progression mit Gerät', () => {
+  const p: ProgressionParams = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5, trigger: 'majority', weightSteps: [40, 50, 60, 70] }
+  const done = (weight: number, reps: number) => [{ weight, reps }, { weight, reps }]
+
+  it('springt auf die nächste echte Stufe statt +2,5 kg', () => {
+    const s = suggestNext(done(50, 12), [], p)
+    expect(s).toMatchObject({ type: 'weight_up', weight: 60 })
+  })
+
+  it('RIR ≥ 4: zwei Stufen weiter', () => {
+    const s = suggestNext([{ weight: 50, reps: 12, rir: 4 }, { weight: 50, reps: 12, rir: 4 }], [], p)
+    expect(s).toMatchObject({ type: 'weight_up', weight: 70 })
+  })
+
+  it('ganz oben im Stapel: Wiederholungen statt Gewicht steigern', () => {
+    const s = suggestNext(done(70, 12), [], p)
+    expect(s.type).toBe('reps_up')
+    expect(s.weight).toBe(70)
+  })
+
+  it('Gewicht senken: nächste Stufe darunter', () => {
+    const s = suggestNext(done(60, 5), done(60, 5), p)
+    expect(s).toMatchObject({ type: 'weight_down', weight: 50 })
+  })
+
+  it('ohne Gerät bleibt es beim freien Schritt', () => {
+    expect(suggestNext(done(50, 12), [], { ...p, weightSteps: undefined })).toMatchObject({ weight: 52.5 })
+  })
+})

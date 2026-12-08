@@ -90,6 +90,25 @@ export interface PlanExercise {
   warmupSets?: number
   /** Einzelne Vorgaben je Arbeitssatz (Länge = sets). Fehlt das Gewicht, gilt der automatische Vorschlag. */
   setPlans?: SetPlan[]
+  /** Gerät aus dem Gerätekatalog – die Gewichtsstufen des Geräts bestimmen die Steigerung */
+  machineId?: string
+}
+
+/** Gerät (z. B. Hammer Strength Chest Press) mit den real einstellbaren Gewichten */
+export interface Machine {
+  id: string
+  /** Schlüssel im Online-Katalog – eigene Geräte haben keinen */
+  catalogKey?: string
+  name: string
+  brand: string
+  series?: string
+  kind: 'selectorized' | 'plate_loaded' | 'other'
+  /** Passende Übungen aus dem Übungskatalog (Schlüssel) */
+  exerciseKeys: string[]
+  /** Einstellbare Gewichte in kg, aufsteigend – leer = noch nicht erfasst */
+  weights: number[]
+  notes?: string
+  updatedAt: number
 }
 
 export interface SetPlan {
@@ -166,6 +185,8 @@ export interface WorkoutExercise {
   targetRir?: number
   restSeconds?: number
   weightStep?: number
+  /** Gewichtsstufen des Geräts zum Trainingszeitpunkt (Momentaufnahme) */
+  weightSteps?: number[]
 }
 
 export type SetType = 'warmup' | 'working' | 'drop'

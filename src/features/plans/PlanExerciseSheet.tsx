@@ -27,7 +27,8 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
     const pe = await db.planExercises.get(planExerciseId)
     if (!pe) return null
     const day = await db.planDays.get(pe.planDayId)
-    return { pe, planId: day?.planId ?? '', exercise: await db.exercises.get(pe.exerciseId) }
+    const machines = await db.machines.orderBy('name').toArray()
+    return { pe, planId: day?.planId ?? '', exercise: await db.exercises.get(pe.exerciseId), machines }
   }, [planExerciseId])
 
   const open = !!planExerciseId && !!data
@@ -195,6 +196,30 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
           </div>
         )}
       </Section>
+
+      {!time && !isBodyweight && (
+        <Section title="Gerät (Gewichtsstufen)">
+          <select
+            value={pe.machineId ?? ''}
+            onChange={(e) => set({ machineId: e.target.value || undefined })}
+            aria-label="Gerät"
+            className="h-11 w-full rounded-xl bg-surface-2 px-3 text-base outline-none"
+          >
+            <option value="">Kein Gerät – freier Gewichtsschritt</option>
+            {data.machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+                {m.weights.length > 1 ? ` (${m.weights.length} Stufen)` : ' (Stufen fehlen)'}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-xs text-muted">
+            {pe.machineId && (data.machines.find((m) => m.id === pe.machineId)?.weights.length ?? 0) > 1
+              ? 'Vorschläge springen auf die nächste Stufe des Geräts.'
+              : 'Geräte und ihre Stufen pflegst du im Gerätekatalog (Pläne → Gerätekatalog).'}
+          </p>
+        </Section>
+      )}
 
       {!time && (
         <Section title={isBodyweight ? 'Schritt für Zusatz / Unterstützung' : 'Gewichtsschritt für Steigerungen'}>

@@ -57,6 +57,7 @@ import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { useNow, useRestTimer, useWakeLock } from './restTimer'
 import { RecentSessions } from './RecentSessions'
 import { SuggestionInfo } from './SuggestionInfo'
+import { stepDown, stepUp } from '@/domain/machines'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, type LoadKind } from '@/domain/load'
 import { e1rm } from '@/domain/progression'
 import { PrBadge, Trend } from './Trend'
@@ -745,6 +746,7 @@ function ExerciseCard({
                   key={`${s.id}:${s.targetWeight}:${s.targetReps}`}
                   set={s}
                   step={displayStep(we.weightStep || 2.5, unit)}
+                  stack={we.weightSteps}
                   unit={unit}
                   kind={kind}
                   showRir={settings?.showRir ?? false}
@@ -863,6 +865,7 @@ function ExerciseCard({
 function ActiveSetRow({
   set,
   step,
+  stack,
   unit,
   kind,
   showRir,
@@ -871,6 +874,8 @@ function ActiveSetRow({
 }: {
   set: WorkoutSet
   step: number
+  /** Gewichtsstufen des Geräts (kg) – +/− springt dann auf die nächste echte Stufe */
+  stack?: number[]
   unit: Settings['unit']
   kind: LoadKind
   showRir: boolean
@@ -900,7 +905,7 @@ function ActiveSetRow({
         {kind !== 'time' && (
           <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Gewicht">
             {showButtons && (
-              <button className={btn} onClick={() => setWeight(displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">
+              <button className={btn} onClick={() => setWeight((stack && stepDown(stack, weight)) || displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">
                 −
               </button>
             )}
@@ -929,7 +934,7 @@ function ActiveSetRow({
               )}
             </span>
             {showButtons && (
-              <button className={btn} onClick={() => setWeight(displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">
+              <button className={btn} onClick={() => setWeight((stack && stepUp(stack, weight)) || displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">
                 +
               </button>
             )}

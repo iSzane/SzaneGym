@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardCheck, ClipboardPaste, Download, Hourglass, LayoutTemplate, Library, Minus, Plus, Share2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Cog, ClipboardCheck, ClipboardPaste, Download, Hourglass, LayoutTemplate, Library, Minus, Plus, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { headerButton, PageHeader } from '@/components/ui/PageHeader'
@@ -191,6 +191,17 @@ export function PlansPage() {
           <span className="flex-1">
             <span className="block text-[15px] font-semibold">Übungsbibliothek</span>
             <span className="block text-[11px] text-muted">{exerciseCount ?? '…'} Übungen</span>
+          </span>
+          <ChevronRight className="size-5 text-muted" />
+        </Link>
+
+        <Link to="/machines" className="flex items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 active:bg-surface-2">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-surface-2">
+            <Cog className="size-5 text-accent" />
+          </span>
+          <span className="flex-1">
+            <span className="block text-[15px] font-semibold">Gerätekatalog</span>
+            <span className="block text-[11px] text-muted">Gewichtsstufen deiner Geräte</span>
           </span>
           <ChevronRight className="size-5 text-muted" />
         </Link>

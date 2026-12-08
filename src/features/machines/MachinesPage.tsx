@@ -1,0 +1,115 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { ChevronRight, Cloud, Plus, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { PageHeader, headerButton } from '@/components/ui/PageHeader'
+import { db } from '@/db/db'
+import { addCatalogMachine, addCustomMachine, loadCatalog, refreshCatalog, type CatalogEntry, type MachineCatalog } from '@/db/machines'
+import type { Machine } from '@/db/types'
+import { formatNumber } from '@/lib/format'
+import { MachineSheet } from './MachineSheet'
+
+const KIND_LABELS: Record<Machine['kind'], string> = { selectorized: 'Stapel', plate_loaded: 'Scheiben', other: 'Sonstiges' }
+
+function weightsSummary(m: Machine): string {
+  if (m.weights.length === 0) return 'Stufen fehlen noch'
+  return `${formatNumber(m.weights[0]!)}–${formatNumber(m.weights[m.weights.length - 1]!)} kg · ${m.weights.length} Stufen`
+}
+
+/** Gerätekatalog: eigene Geräte mit ihren echten Gewichtsstufen + Online-Katalog (z. B. Hammer Strength) */
+export function MachinesPage() {
+  const mine = useLiveQuery(() => db.machines.orderBy('name').toArray(), [])
+  const [catalog, setCatalog] = useState<MachineCatalog>(() => loadCatalog())
+  const [query, setQuery] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [status, setStatus] = useState<{ busy: boolean; text?: string }>({ busy: false })
+
+  const q = query.trim().toLowerCase()
+  const match = (s: string) => !q || s.toLowerCase().includes(q)
+  const added = new Set((mine ?? []).map((m) => m.catalogKey))
+  const mineShown = (mine ?? []).filter((m) => match(`${m.name} ${m.brand} ${m.series ?? ''}`))
+  const catalogShown = useMemo(
+    () => catalog.machines.filter((c) => !added.has(c.key) && match(`${c.name} ${c.brand} ${c.series ?? ''}`)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog, mine, q],
+  )
+
+  const refresh = async () => {
+    setStatus({ busy: true })
+    try {
+      const next = await refreshCatalog()
+      setCatalog(next)
+      setStatus({ busy: false, text: `Katalog aktualisiert (${next.machines.length} Geräte).` })
+    } catch {
+      setStatus({ busy: false, text: 'Keine Verbindung – der gespeicherte Katalog bleibt aktiv.' })
+    }
+  }
+
+  const add = async (entry: CatalogEntry) => setOpenId((await addCatalogMachine(entry)).id)
+  const addOwn = async () => setOpenId((await addCustomMachine(query.trim() || 'Neues Gerät')).id)
+
+  return (
+    <>
+      <PageHeader
+        title="Geräte"
+        backTo="/exercises"
+        action={
+          <button onClick={() => void refresh()} disabled={status.busy} className={headerButton} aria-label="Katalog online aktualisieren">
+            <Cloud className={`size-5 ${status.busy ? 'animate-pulse' : ''}`} />
+          </button>
+        }
+      />
+      <div className="space-y-4 px-4 pb-6">
+        <p className="text-[12px] text-muted">
+          Erfasse die echten Gewichtsstufen deiner Geräte (z. B. 40 → 50 → 60 → 70 kg). Ist ein Gerät einer Planübung zugeordnet, springt der Vorschlag auf die nächste echte Stufe.
+        </p>
+
+        <label className="flex h-11 items-center gap-2 rounded-xl bg-surface px-3">
+          <Search className="size-4 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Gerät suchen" aria-label="Gerät suchen" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+        </label>
+        {status.text && (
+          <p role="status" className="text-[12px] text-muted">
+            {status.text}
+          </p>
+        )}
+
+        <section aria-label="Meine Geräte" className="space-y-1.5">
+          <h2 className="text-[11px] font-bold tracking-wider text-muted">MEINE GERÄTE</h2>
+          {mineShown.length === 0 ? (
+            <p className="rounded-2xl bg-surface px-3.5 py-3 text-[13px] text-muted">{mine?.length ? 'Kein Treffer.' : 'Noch keine Geräte – wähle unten eins aus dem Katalog.'}</p>
+          ) : (
+            mineShown.map((m) => (
+              <button key={m.id} onClick={() => setOpenId(m.id)} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 text-left active:bg-surface-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{m.name}</span>
+                  <span className="block truncate text-[11px] text-muted">
+                    {[m.brand, m.series, KIND_LABELS[m.kind]].filter(Boolean).join(' · ')} · <span className={m.weights.length ? '' : 'text-warn'}>{weightsSummary(m)}</span>
+                  </span>
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-muted" />
+              </button>
+            ))
+          )}
+          <button onClick={() => void addOwn()} className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted">
+            <Plus className="size-4" /> Eigenes Gerät anlegen
+          </button>
+        </section>
+
+        <section aria-label="Katalog" className="space-y-1.5">
+          <h2 className="text-[11px] font-bold tracking-wider text-muted">KATALOG · {catalog.machines.length} GERÄTE</h2>
+          {catalogShown.map((c) => (
+            <button key={c.key} onClick={() => void add(c)} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 text-left active:bg-surface-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold">{c.name}</span>
+                <span className="block truncate text-[11px] text-muted">{[c.brand, c.series, KIND_LABELS[c.kind]].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Plus className="size-5 shrink-0 text-accent" />
+            </button>
+          ))}
+          {catalogShown.length === 0 && <p className="rounded-2xl bg-surface px-3.5 py-3 text-[13px] text-muted">Keine weiteren Katalog-Geräte.</p>}
+        </section>
+      </div>
+      <MachineSheet machineId={openId} onClose={() => setOpenId(null)} />
+    </>
+  )
+}

@@ -1,5 +1,6 @@
 // Doppelte Progression – KONZEPT.md Kap. 4. Reine Funktionen, keine Datenbank.
 import type { ProgressionTrigger, SuggestionReason, SuggestionType } from '@/db/types'
+import { stepDown, stepUp } from './machines'
 
 export interface PerformedSet {
   weight: number
@@ -23,6 +24,8 @@ export interface ProgressionParams {
    * um die Wdh. nach einer Steigerung zu schätzen. undefined = normale Gewichtsübung.
    */
   loadOffset?: number
+  /** Gerät mit festen Gewichtsstufen (aufsteigend): Steigern/Senken springt auf die nächste echte Stufe */
+  weightSteps?: number[]
 }
 
 export interface Suggestion {
@@ -79,7 +82,9 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const reps = atWeight.map((s) => s.reps)
   const lastReps = (i: number) => last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin
   // Steigern geht auch bei Unterstützung (−20 → −17,5) – nur ohne jedes Gewicht (reines Körpergewicht) nicht
-  const canAddWeight = p.weightStep > 0 && weight !== 0
+  const stack = p.weightSteps && p.weightSteps.length > 1 ? p.weightSteps : undefined
+  // Mit Gerät: nur steigern, wenn es eine höhere Stufe gibt
+  const canAddWeight = p.weightStep > 0 && weight !== 0 && (!stack || stepUp(stack, weight) != null)
   const repStep = p.repStep ?? 1
   const load = (w: number) => w + (p.loadOffset ?? 0)
   const reason: SuggestionReason = {
@@ -97,7 +102,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
     const rirs = atWeight.map((s) => s.rir).filter((r): r is number => r != null)
     const veryEasy = rirs.length > 0 && Math.min(...rirs) >= 4
-    const next = round(weight + p.weightStep * (veryEasy ? 2 : 1))
+    const next = stack ? stepUp(stack, weight, veryEasy ? 2 : 1)! : round(weight + p.weightStep * (veryEasy ? 2 : 1))
     const targetReps = Array.from({ length: p.sets }, (_, i) => {
       const s = last[i] ?? last[last.length - 1]!
       if (load(s.weight) <= 0 || load(next) <= 0) return p.repMin
@@ -120,7 +125,12 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     beforeLast.length > 0 && beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
   if (prevBelow && canAddWeight) {
     // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
-    const next = weight > 0 ? round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05))) : round(weight - p.weightStep)
+    const next =
+      stack && stepDown(stack, weight) != null
+        ? stepDown(stack, weight)!
+        : weight > 0
+          ? round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05)))
+          : round(weight - p.weightStep)
     return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin), reason }
   }
 

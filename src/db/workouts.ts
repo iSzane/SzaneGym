@@ -54,6 +54,13 @@ export function progressionParams(
   }
 }
 
+/** Gewichtsstufen des Geräts (leer/undefined = freie Schritte) */
+export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<number[] | undefined> {
+  if (!machineId) return undefined
+  const weights = (await db.machines.get(machineId))?.weights
+  return weights && weights.length > 1 ? weights : undefined
+}
+
 /** Übungsart und Körpergewicht zum Zeitpunkt `at` – für Vorschläge und Auswertungen */
 export interface LoadContext {
   kind: LoadKind
@@ -109,7 +116,8 @@ export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = def
     pes.map(async (pe, i) => {
       const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
       const ctx = await loadContext(exs[i], Date.now(), db)
-      let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx) })
+      const weightSteps = await machineWeights(pe.machineId, db)
+      let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps })
       if (suggestion.type === 'first' && suggestion.weight == null) {
         const est = await estimateStartFor(exs[i], pe, Date.now(), db)
         if (est != null) suggestion = { ...suggestion, weight: est }
@@ -132,7 +140,7 @@ export async function getRunningWorkout(db: SzaneGymDB = defaultDb): Promise<Wor
 type ExerciseSpec = Pick<
   PlanExercise,
   'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets' | 'setPlans'
->
+> & Partial<Pick<PlanExercise, 'machineId'>>
 
 /** Baut Übung + Sätze für ein Training inkl. Vorschlag aus der Historie. */
 async function buildWorkoutExercise(
@@ -145,7 +153,8 @@ async function buildWorkoutExercise(
 ): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }> {
   const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
   const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
-  let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx) })
+  const weightSteps = await machineWeights(spec.machineId, db)
+  let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
   let estimatedStart: boolean | undefined
   if (suggestion.type === 'first' && suggestion.weight == null) {
     const est = await estimateStartFor(await db.exercises.get(spec.exerciseId), spec, before, db)
@@ -175,6 +184,7 @@ async function buildWorkoutExercise(
     targetRir: spec.targetRir,
     restSeconds: spec.restSeconds,
     weightStep: spec.weightStep,
+    weightSteps,
   }
   const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep).map((t, j) => ({
     id: newId(),
