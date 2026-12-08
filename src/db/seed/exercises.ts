@@ -6,7 +6,7 @@ import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
  * Bei Änderungen SEED_VERSION erhöhen – dann werden die eingebauten Übungen beim nächsten Start aktualisiert.
  * Schlüssel (`key`) NIE ändern: Sie werden in geteilten Plänen zur Zuordnung benutzt.
  */
-export const SEED_VERSION = 5
+export const SEED_VERSION = 6
 
 type Def = [
   key: string,
@@ -44,7 +44,7 @@ const DEFS: Def[] = [
   ['chest_supported_row', 'Brustgestütztes Rudern (Maschine)', 'upper_back', ['lats', 'rear_delts', 'biceps'], 'machine', 'compound', true, 'Brust am Polster, Schulterblätter aktiv zurückziehen.'],
   ['chest_supported_row_dumbbell', 'Brustgestütztes Rudern (Kurzhantel)', 'upper_back', ['lats', 'rear_delts', 'biceps'], 'dumbbell', 'compound', true, 'Schrägbank, Kurzhanteln unten voll hängen lassen.'],
   ['seated_cable_row', 'Rudern am Kabel (eng)', 'upper_back', ['lats', 'biceps'], 'cable', 'compound', true, 'Vorne Dehnung zulassen, Oberkörper stabil.'],
-  ['barbell_row', 'Langhantelrudern', 'upper_back', ['lats', 'biceps', 'hamstrings'], 'barbell', 'compound', false, 'Rücken gerade, Stange zum Bauchnabel.'],
+  ['barbell_row', 'Langhantelrudern', 'upper_back', ['lats', 'biceps', 'lower_back'], 'barbell', 'compound', false, 'Rücken gerade, Stange zum Bauchnabel.'],
   ['wide_row_machine', 'Rudern breit (Maschine)', 'upper_back', ['rear_delts', 'lats', 'biceps'], 'machine', 'compound', true, 'Breiter Griff, Ellbogen nach außen – oberer Rücken.'],
   // Rücken – unterer Rücken
   ['hyperextension', 'Hyperextensions (Rückenstrecker)', 'lower_back', ['glutes', 'hamstrings'], 'machine', 'isolation', false, 'Hüfte am Polsterrand, Rücken neutral – Bewegung aus der Hüfte. Zusatzgewicht vor der Brust halten.'],
@@ -81,14 +81,14 @@ const DEFS: Def[] = [
   ['leg_press', 'Beinpresse', 'quads', ['glutes', 'adductors'], 'machine', 'compound', true, 'Tief, ohne dass das Becken abhebt.'],
   ['leg_extension', 'Beinstrecker', 'quads', [], 'machine', 'isolation', true, 'Lehne zurück – Quadrizeps in gedehnter Position.'],
   ['bulgarian_split_squat', 'Bulgarische Split Squats', 'quads', ['glutes', 'adductors'], 'dumbbell', 'compound', true, 'Hinterer Fuß auf der Bank, tief ins vordere Bein.'],
-  ['smith_squat', 'Kniebeuge (Multipresse)', 'quads', ['glutes'], 'smith', 'compound', false, 'Füße leicht vor dem Körper, tief absenken.'],
+  ['smith_squat', 'Kniebeuge (Multipresse)', 'quads', ['glutes', 'adductors'], 'smith', 'compound', false, 'Füße leicht vor dem Körper, tief absenken.'],
   ['v_squat', 'V-Squat (Maschine)', 'quads', ['glutes', 'adductors'], 'machine', 'compound', true, 'Tief absenken, Rücken am Polster.'],
 
   // Beinbizeps
   ['seated_leg_curl', 'Sitzender Beinbeuger', 'hamstrings', [], 'machine', 'isolation', true, 'Oberkörper leicht nach vorne – mehr Dehnung.'],
   ['lying_leg_curl', 'Liegender Beinbeuger', 'hamstrings', [], 'machine', 'isolation', false, 'Hüfte am Polster, kontrolliert absenken.'],
-  ['romanian_deadlift', 'Rumänisches Kreuzheben', 'hamstrings', ['glutes', 'upper_back'], 'barbell', 'compound', true, 'Hüfte nach hinten, Stange nah am Bein, Dehnung spüren.'],
-  ['romanian_deadlift_dumbbell', 'Rumänisches Kreuzheben (Kurzhantel)', 'hamstrings', ['glutes'], 'dumbbell', 'compound', false, 'Hüfte nach hinten, Rücken neutral.'],
+  ['romanian_deadlift', 'Rumänisches Kreuzheben', 'hamstrings', ['glutes', 'lower_back', 'upper_back'], 'barbell', 'compound', true, 'Hüfte nach hinten, Stange nah am Bein, Dehnung spüren.'],
+  ['romanian_deadlift_dumbbell', 'Rumänisches Kreuzheben (Kurzhantel)', 'hamstrings', ['glutes', 'lower_back'], 'dumbbell', 'compound', false, 'Hüfte nach hinten, Rücken neutral.'],
   ['nordic_curl', 'Nordic Curls', 'hamstrings', [], 'bodyweight', 'isolation', false, 'Langsam nach vorne ablassen.', 'reps'],
 
   // Gesäß
@@ -102,6 +102,9 @@ const DEFS: Def[] = [
   ['standing_calf_raise', 'Wadenheben stehend', 'calves', [], 'machine', 'isolation', true, 'Unten volle Dehnung kurz halten.'],
   ['leg_press_calf_raise', 'Wadenheben an der Beinpresse', 'calves', [], 'machine', 'isolation', false, 'Fußballen am Rand, volle Bewegung.'],
   ['seated_calf_raise', 'Wadenheben sitzend', 'calves', [], 'machine', 'isolation', false, 'Langsam, unten Dehnung.'],
+
+  // Unterarme
+  ['wrist_curl', 'Handgelenk-Curls (Kurzhantel)', 'forearms', [], 'dumbbell', 'isolation', false, 'Unterarm auf der Bank auflegen, Hantel aus dem Handgelenk heben und kontrolliert absenken.'],
 
   // Bauch
   ['cable_crunch', 'Kabel-Crunches', 'abs', [], 'cable', 'isolation', true, 'Wirbelsäule einrollen, Hüfte bleibt fix.'],

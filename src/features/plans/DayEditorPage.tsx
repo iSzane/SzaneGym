@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, MoreVertical, Palette, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
+import { Check, Copy, MoreVertical, Palette, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
 import { SortableList } from '@/components/ui/SortableList'
 import { db } from '@/db/db'
-import { deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayLabelColor, setDayShortLabel } from '@/db/plans'
+import { copyDay, deleteDay, getDayExercises, renameDay, reorderDayExercises, setDayLabelColor, setDayShortLabel } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { toast } from '@/components/ui/Toast'
 import { DEFAULT_LABEL_COLOR, LABEL_COLORS, labelStyle } from '@/lib/labelColors'
 import { formatLoad, formatRepRange, formatRest } from '@/lib/format'
 import { loadKind } from '@/domain/load'
@@ -26,6 +27,7 @@ export function DayEditorPage() {
   const [labelOpen, setLabelOpen] = useState(false)
   const [colorOpen, setColorOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
 
   const day = useLiveQuery(() => db.planDays.get(dayId), [dayId])
@@ -35,6 +37,7 @@ export function DayEditorPage() {
     const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
     return Promise.all(pes.map(async (pe, i) => ({ ...pe, exercise: exs[i], last: (await exerciseHistory(pe.exerciseId, db, { limit: 1 }))[0]?.sets ?? [] })))
   }, [dayId])
+  const plans = useLiveQuery(async () => (await db.plans.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'de')), [])
   const lastDone = useLiveQuery(async () => (await lastDoneAt(dayId)) ?? null, [dayId])
 
   if (day === undefined && rows === undefined) return null
@@ -120,7 +123,24 @@ export function DayEditorPage() {
         <SheetAction icon={Pencil} label="Umbenennen" onClick={() => { setMenuOpen(false); setRenameOpen(true) }} />
         <SheetAction icon={Tag} label={`Kürzel: ${dayLabel(day)}`} onClick={() => { setMenuOpen(false); setLabelOpen(true) }} />
         <SheetAction icon={Palette} label="Farbe des Kürzels" onClick={() => { setMenuOpen(false); setColorOpen(true) }} />
+        <SheetAction icon={Copy} label="Trainingstag kopieren" onClick={() => { setMenuOpen(false); setCopyOpen(true) }} />
         <SheetAction icon={Trash2} label="Trainingstag löschen" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
+      </Sheet>
+      <Sheet open={copyOpen} onClose={() => setCopyOpen(false)} title="Kopieren nach …">
+        <p className="mb-3 text-sm text-muted">„{day.name}“ wird mit allen Übungen als neuer Trainingstag angelegt.</p>
+        {[...(plans ?? [])].sort((a, b) => Number(b.id === planId) - Number(a.id === planId)).map((p) => (
+          <SheetAction
+            key={p.id}
+            icon={Copy}
+            label={p.id === planId ? `Dieser Plan (${p.name})` : p.name}
+            onClick={async () => {
+              setCopyOpen(false)
+              const copy = await copyDay(day.id, p.id)
+              toast(`„${copy.name}“ erstellt`)
+              navigate(`/plans/${p.id}/days/${copy.id}`)
+            }}
+          />
+        ))}
       </Sheet>
       <NameSheet
         open={renameOpen}

@@ -35,8 +35,8 @@ const sharedExercise = z.object({
 const sharedPlanExercise = z.object({
   exerciseKey: z.string().min(1).max(80),
   sets: z.number().int().min(1).max(20),
-  repMin: z.number().int().min(1).max(100),
-  repMax: z.number().int().min(1).max(100),
+  repMin: z.number().int().min(1).max(600),
+  repMax: z.number().int().min(1).max(600),
   targetRir: z.number().int().min(0).max(10).default(1),
   restSeconds: z.number().int().min(0).max(1800),
   weightStep: z.number().min(0).max(100),

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Plus, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
@@ -20,17 +21,19 @@ const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
 /** Einstellungen einer Übung im Plan – Änderungen werden sofort gespeichert. */
 export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId: string | null; onClose: () => void }) {
   const settings = useSettings()
+  const navigate = useNavigate()
   const data = useLiveQuery(async () => {
     if (!planExerciseId) return null
     const pe = await db.planExercises.get(planExerciseId)
     if (!pe) return null
-    return { pe, exercise: await db.exercises.get(pe.exerciseId) }
+    const day = await db.planDays.get(pe.planDayId)
+    return { pe, planId: day?.planId ?? '', exercise: await db.exercises.get(pe.exerciseId) }
   }, [planExerciseId])
 
   const open = !!planExerciseId && !!data
   if (!data) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
 
-  const { pe, exercise } = data
+  const { pe, exercise, planId } = data
   const unit = settings?.unit ?? 'kg'
   const set = (changes: Partial<PlanExercise>) => void updatePlanExercise(pe.id, changes)
   const kind = loadKind(exercise)
@@ -49,6 +52,16 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   return (
     <Sheet open={open} onClose={onClose} title={exercise?.name ?? 'Übung'}>
       {exercise?.cue && <p className="mb-4 text-sm text-muted">{exercise.cue}</p>}
+
+      <button
+        onClick={() => {
+          onClose()
+          navigate(`/plans/${planId}/days/${pe.planDayId}/add?swap=${pe.id}`)
+        }}
+        className="mb-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 text-sm font-semibold text-accent"
+      >
+        <ArrowLeftRight className="size-4" /> Übung tauschen
+      </button>
 
       <div className="grid grid-cols-2 gap-2">
         {!perSet && (

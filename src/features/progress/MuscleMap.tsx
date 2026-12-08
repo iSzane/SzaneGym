@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { muscleMapStatus, rollingMuscleVolume, type MuscleMapStatus } from '@/db/stats'
+import { muscleMapStatus, rollingMuscleVolume, VOLUME_MAX, VOLUME_MIN, type MuscleMapStatus } from '@/db/stats'
 import type { Muscle } from '@/db/types'
 import { formatNumber } from '@/lib/format'
 import { MUSCLE_LABELS } from '@/lib/labels'
@@ -9,16 +9,17 @@ import { MuscleRecommendations } from './MuscleRecommendations'
 import { BACK_HALF, FRONT_HALF, type BodyPath } from './muscleMapPaths'
 
 /** Farben je Status: fill = Fläche/Balken, text = gut lesbar auf dunklem Grund */
-const STATUS: Record<MuscleMapStatus, { fill: string; text: string; hint: string }> = {
+export const STATUS: Record<MuscleMapStatus, { fill: string; text: string; hint: string }> = {
   none: { fill: '#3a404b', text: '#8b93a1', hint: 'Nicht trainiert' },
   low: { fill: '#dc2626', text: '#f87171', hint: 'Zu wenig für Muskelaufbau' },
   under: { fill: '#fb923c', text: '#fb923c', hint: 'Knapp unter dem Zielbereich' },
   ok: { fill: '#4ade80', text: '#4ade80', hint: 'Im Zielbereich' },
   high: { fill: '#a78bfa', text: '#a78bfa', hint: 'Sehr viel – Erholung im Blick behalten' },
 }
+export const NEUTRAL_FILL = '#3a404b'
 const NEUTRAL = '#232830'
 const OUTLINE = '#0b0d10'
-const BAR_MAX = 24 // Sätze am rechten Balkenende
+const BAR_MAX = 16 // Sätze am rechten Balkenende
 
 /**
  * Muskel-Map: Körper vorne/hinten, jeder Muskel eingefärbt nach harten Sätzen pro Woche
@@ -35,40 +36,10 @@ export function MuscleMap() {
   const valueOf = (m: Muscle) => sets.get(m) ?? 0
   const statusOf = (m: Muscle) => STATUS[muscleMapStatus(valueOf(m))]
   const sorted = [...sets.keys()].sort((a, b) => valueOf(a) - valueOf(b) || MUSCLE_LABELS[a].localeCompare(MUSCLE_LABELS[b], 'de'))
-  const attention = sorted.filter((m) => valueOf(m) < 10)
-  const good = sorted.filter((m) => valueOf(m) >= 10).reverse()
+  const attention = sorted.filter((m) => valueOf(m) < VOLUME_MIN)
+  const good = sorted.filter((m) => valueOf(m) >= VOLUME_MIN).reverse()
   const toggle = (m: Muscle) => setSelected(selected === m ? null : m)
   const setsText = (m: Muscle) => `${formatNumber(valueOf(m))} ${valueOf(m) === 1 ? 'Satz' : 'Sätze'}`
-
-  const figure = (half: BodyPath[], label: string, aria: string) => {
-    const paths = half.map((p, i) => {
-      const isSel = !!p.muscle && p.muscle === selected
-      return (
-        <path
-          key={i}
-          d={p.d}
-          fill={p.muscle ? statusOf(p.muscle).fill : NEUTRAL}
-          fillOpacity={p.faint ? 0.78 : undefined}
-          stroke={isSel ? '#f2f4f7' : OUTLINE}
-          strokeWidth={isSel ? 2.4 : 1.2}
-          strokeLinejoin="round"
-          onClick={p.muscle ? () => toggle(p.muscle!) : undefined}
-          className={p.muscle ? 'cursor-pointer' : undefined}
-        />
-      )
-    })
-    return (
-      <figure className="flex flex-col items-center gap-1.5">
-        <svg viewBox="0 0 200 432" className="h-auto w-full max-w-[168px]" role="img" aria-label={aria}>
-          <ellipse cx="100" cy="424" rx="54" ry="6" fill="#15181d" />
-          <ellipse cx="100" cy="27" rx="15" ry="19" fill={NEUTRAL} stroke={OUTLINE} strokeWidth="1.2" />
-          <g>{paths}</g>
-          <g transform="translate(200 0) scale(-1 1)">{paths}</g>
-        </svg>
-        <figcaption className="text-[11px] font-bold tracking-wider text-muted">{label}</figcaption>
-      </figure>
-    )
-  }
 
   return (
     <>
@@ -96,10 +67,7 @@ export function MuscleMap() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 rounded-2xl bg-[#101317] px-1 pt-2.5 pb-2">
-          {figure(FRONT_HALF, 'VORNE', 'Körper von vorne, Muskeln nach Trainingsmenge eingefärbt')}
-          {figure(BACK_HALF, 'HINTEN', 'Körper von hinten, Muskeln nach Trainingsmenge eingefärbt')}
-        </div>
+        <BodyFigures colorOf={(m) => statusOf(m).fill} selected={selected} onSelect={toggle} />
 
         <div aria-live="polite" className="flex min-h-11 items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-2">
           <span aria-hidden className="size-3 shrink-0 rounded" style={{ background: selected ? statusOf(selected).fill : '#2a2f38' }} />
@@ -156,7 +124,7 @@ export function MuscleMap() {
                     </span>
                   </span>
                   <span className="relative mt-1.5 block h-1.5 rounded-full bg-bg/60">
-                    <span className="absolute inset-y-0 bg-white/8" style={{ left: `${(10 / BAR_MAX) * 100}%`, width: `${(10 / BAR_MAX) * 100}%` }} />
+                    <span className="absolute inset-y-0 bg-white/8" style={{ left: `${(VOLUME_MIN / BAR_MAX) * 100}%`, width: `${((VOLUME_MAX - VOLUME_MIN) / BAR_MAX) * 100}%` }} />
                     <span className="absolute inset-y-0 left-0 rounded-full" style={{ background: st.fill, width: `${Math.max(3, Math.min(100, (valueOf(m) / BAR_MAX) * 100))}%` }} />
                   </span>
                   <span className="mt-1 block text-[11px] text-muted">{st.hint}</span>
@@ -207,11 +175,50 @@ export function Collapsible({ title, count, open, onToggle, children }: { title:
   )
 }
 
-function Legend({ color, ring, children }: { color: string; ring?: boolean; children: ReactNode }) {
+export function Legend({ color, ring, children }: { color: string; ring?: boolean; children: ReactNode }) {
   return (
     <li className="flex items-center gap-1.5">
       <span aria-hidden className="size-3 rounded" style={{ background: color, boxShadow: ring ? 'inset 0 0 0 1px #5b6270' : undefined }} />
       {children}
     </li>
+  )
+}
+
+/** Körper vorne/hinten; jeder Muskel in der Farbe, die colorOf liefert (antippbar, wenn onSelect gesetzt ist) */
+export function BodyFigures({ colorOf, selected, onSelect }: { colorOf: (m: Muscle) => string; selected?: Muscle | null; onSelect?: (m: Muscle) => void }) {
+  const figure = (half: BodyPath[], label: string, aria: string) => {
+    const paths = half.map((p, i) => {
+      const isSel = !!p.muscle && p.muscle === selected
+      return (
+        <path
+          key={i}
+          d={p.d}
+          fill={p.muscle ? colorOf(p.muscle) : NEUTRAL}
+          fillOpacity={p.faint ? 0.78 : undefined}
+          stroke={isSel ? '#f2f4f7' : OUTLINE}
+          strokeWidth={isSel ? 2.4 : 1.2}
+          strokeLinejoin="round"
+          onClick={p.muscle && onSelect ? () => onSelect(p.muscle!) : undefined}
+          className={p.muscle && onSelect ? 'cursor-pointer' : undefined}
+        />
+      )
+    })
+    return (
+      <figure className="flex flex-col items-center gap-1.5">
+        <svg viewBox="0 0 200 432" className="h-auto w-full max-w-[168px]" role="img" aria-label={aria}>
+          <ellipse cx="100" cy="424" rx="54" ry="6" fill="#15181d" />
+          <ellipse cx="100" cy="27" rx="15" ry="19" fill={NEUTRAL} stroke={OUTLINE} strokeWidth="1.2" />
+          <g>{paths}</g>
+          <g transform="translate(200 0) scale(-1 1)">{paths}</g>
+        </svg>
+        <figcaption className="text-[11px] font-bold tracking-wider text-muted">{label}</figcaption>
+      </figure>
+    )
+  }
+  return (
+    <div className="grid grid-cols-2 rounded-2xl bg-[#101317] px-1 pt-2.5 pb-2">
+      {figure(FRONT_HALF, 'VORNE', 'Körper von vorne, Muskeln eingefärbt')}
+      {figure(BACK_HALF, 'HINTEN', 'Körper von hinten, Muskeln eingefärbt')}
+    </div>
   )
 }

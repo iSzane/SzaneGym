@@ -14,11 +14,19 @@ interface Props {
   onPick?: (exercise: Exercise) => void
   /** IDs, die bereits im Tag sind (werden markiert) */
   alreadyAdded?: Set<string>
+  /** Vorauswahl des Muskel-Filters (z. B. beim Tauschen: derselbe Hauptmuskel) */
+  initialMuscle?: Muscle
 }
 
-export function ExerciseList({ onPick, alreadyAdded }: Props) {
+export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
   const [query, setQuery] = useState('')
-  const [muscle, setMuscle] = useState<Muscle | null>(null)
+  const [muscle, setMuscle] = useState<Muscle | null>(initialMuscle ?? null)
+  // Die Vorauswahl kommt erst, wenn die alte Übung geladen ist
+  const [appliedInitial, setAppliedInitial] = useState(!!initialMuscle)
+  if (initialMuscle && !appliedInitial) {
+    setAppliedInitial(true)
+    setMuscle(initialMuscle)
+  }
   const [onlyRecommended, setOnlyRecommended] = useState(false)
   const [detail, setDetail] = useState<Exercise | null>(null)
   const settings = useSettings()

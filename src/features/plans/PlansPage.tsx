@@ -181,7 +181,7 @@ export function PlansPage() {
 
         <div className="grid grid-cols-2 gap-2">
           <DashedTile to="/plans/templates" icon={LayoutTemplate} title="Vorlagen" text="OK/UK, PPL, Ganzkörper" />
-          <DashedTile to="/import" icon={ClipboardPaste} title="Von WhatsApp" text="Code oder Datei importieren" />
+          <DashedTile to="/import" icon={ClipboardPaste} title="Von WhatsApp" text="Code, Datei oder Text importieren" />
         </div>
 
         <Link to="/exercises" className="flex items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 active:bg-surface-2">

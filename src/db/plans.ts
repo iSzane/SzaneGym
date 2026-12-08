@@ -146,6 +146,36 @@ export async function setDayLabelColor(dayId: string, color: string | undefined,
   await touchPlan(day.planId, db)
 }
 
+/**
+ * Trainingstag mit allen Übungen (inkl. Sätze, Wdh., Pausen, Gewichte) in einen Plan kopieren – denselben oder einen anderen.
+ * Im selben Plan heißt die Kopie „… (Kopie)“ und bekommt Kürzel/Farbe nicht mit; in einem anderen Plan bleibt alles gleich.
+ * Der Name wird im Zielplan eindeutig gemacht. Die Kopie kommt ans Ende der Tage.
+ */
+export async function copyDay(dayId: string, targetPlanId: string, db: SzaneGymDB = defaultDb): Promise<PlanDay> {
+  return db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+    const source = await db.planDays.get(dayId)
+    if (!source) throw new Error('Trainingstag nicht gefunden')
+    if (!(await db.plans.get(targetPlanId))) throw new Error('Plan nicht gefunden')
+    const samePlan = source.planId === targetPlanId
+    const targetDays = await getDays(targetPlanId, db)
+    const taken = new Set(targetDays.map((d) => d.name.toLowerCase()))
+    let name = samePlan ? `${source.name} (Kopie)` : source.name
+    for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${samePlan ? `${source.name} (Kopie)` : source.name} ${i}`
+    const copy: PlanDay = {
+      id: newId(),
+      planId: targetPlanId,
+      name,
+      orderIndex: targetDays.length,
+      ...(samePlan ? {} : { shortLabel: source.shortLabel, labelColor: source.labelColor }),
+    }
+    await db.planDays.add(copy)
+    const exercises = await getDayExercises(dayId, db)
+    await db.planExercises.bulkAdd(exercises.map((e) => ({ ...e, id: newId(), planDayId: copy.id })))
+    await touchPlan(targetPlanId, db)
+    return copy
+  })
+}
+
 export async function deleteDay(dayId: string, db: SzaneGymDB = defaultDb): Promise<void> {
   await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
     const day = await db.planDays.get(dayId)
@@ -199,6 +229,37 @@ export async function updatePlanExercise(
   await db.planExercises.update(id, changes)
   const day = await db.planDays.get(pe.planDayId)
   if (day) await touchPlan(day.planId, db)
+}
+
+/**
+ * Übung im Plan durch eine andere ersetzen (z. B. Seitheben Kabel → Maschine).
+ * Platz in der Reihenfolge, Sätze, Wdh.-Bereich, Pause, Aufwärmsätze, Ziel-RIR und Auslöser bleiben erhalten.
+ * Zurückgesetzt werden, was zur alten Übung gehörte: Startgewicht, Gewichte je Satz, Notiz und Gewichtsschritt (→ Standard des neuen Geräts).
+ * Wechselt die Art (Wiederholungen ↔ Halten in Sekunden), gelten komplett die Standardwerte der neuen Übung.
+ * Bereits absolvierte Trainings bleiben unverändert bei der alten Übung.
+ */
+export async function swapPlanExercise(id: string, exercise: Exercise, db: SzaneGymDB = defaultDb): Promise<PlanExercise> {
+  return db.transaction('rw', [db.plans, db.planDays, db.planExercises, db.exercises, db.settings], async () => {
+    const old = await db.planExercises.get(id)
+    if (!old) throw new Error('Übung im Plan nicht gefunden')
+    const oldExercise = await db.exercises.get(old.exerciseId)
+    const base = await defaultPlanExercise(exercise, db)
+    const typeChanged = (oldExercise?.type === 'time') !== (exercise.type === 'time')
+    const next: PlanExercise = typeChanged
+      ? { id: old.id, planDayId: old.planDayId, orderIndex: old.orderIndex, supersetGroup: old.supersetGroup, ...base }
+      : {
+          ...old,
+          exerciseId: exercise.id,
+          weightStep: base.weightStep,
+          notes: '',
+          startWeight: undefined,
+          setPlans: old.setPlans?.map(({ repMin, repMax }) => ({ repMin, repMax })),
+        }
+    await db.planExercises.put(next)
+    const day = await db.planDays.get(old.planDayId)
+    if (day) await touchPlan(day.planId, db)
+    return next
+  })
 }
 
 export async function removePlanExercise(id: string, db: SzaneGymDB = defaultDb): Promise<void> {

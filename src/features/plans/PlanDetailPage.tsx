@@ -11,6 +11,7 @@ import { addDay, deletePlan, duplicatePlan, getDayExercises, getDays, renamePlan
 import { useSettings } from '@/db/settings'
 import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
 import { NameSheet } from './NameSheet'
+import { PlanCoverage } from './PlanCoverage'
 import { ShareSheet } from '../share/ShareSheet'
 
 export function PlanDetailPage() {
@@ -106,6 +107,8 @@ export function PlanDetailPage() {
             <Plus className="size-5" /> Trainingstag hinzufügen
           </button>
         </section>
+
+        <PlanCoverage planId={plan.id} />
       </div>
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={plan.name}>

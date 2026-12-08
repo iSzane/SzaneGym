@@ -1,10 +1,14 @@
-import { AlertTriangle, ClipboardPaste, FileUp } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { AlertTriangle, ClipboardPaste, FileUp, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { toast } from '@/components/ui/Toast'
+import { db } from '@/db/db'
+import { buildClaudePrompt, isTextPlan, parseMarkdownPlan, type MdPlan } from '@/domain/markdownImport'
 import { ImportError, importPlan, parseImport, previewImport, type ImportMode, type ImportPreview } from '@/domain/shareFormat'
-import { readClipboardText } from '@/platform/share'
+import { copyText, readClipboardText } from '@/platform/share'
+import { TextImportView } from './TextImportView'
 
 /** Kann von außen (Android „Öffnen mit SzaneGym“) mit Inhalt aufgerufen werden: navigate('/import', { state: { text } }) */
 export interface ImportLocationState {
@@ -18,6 +22,8 @@ export function ImportPage() {
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [textPlan, setTextPlan] = useState<MdPlan | null>(null)
+  const exercises = useLiveQuery(() => db.exercises.toArray(), [])
   const [mode, setMode] = useState<ImportMode>('update')
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -25,7 +31,17 @@ export function ImportPage() {
   const analyse = async (input: string) => {
     setError(null)
     setPreview(null)
+    setTextPlan(null)
     try {
+      if (isTextPlan(input)) {
+        const parsed = parseMarkdownPlan(input)
+        if (parsed.days.length === 0) {
+          setError('Im Text wurde kein Trainingsplan erkannt. Erwartet werden Übungen mit Sätzen und Wiederholungen, z. B. als Tabelle oder Liste („Bankdrücken – 3 × 8–12“). Tipp: Mit „Prompt für Claude kopieren“ liefert Claude den Plan im passenden Format.')
+          return
+        }
+        setTextPlan(parsed)
+        return
+      }
       const p = await previewImport(parseImport(input))
       setPreview(p)
       setMode(p.existing ? 'update' : 'copy')
@@ -65,15 +81,15 @@ export function ImportPage() {
     <>
       <PageHeader title="Plan importieren" backTo="/plans" />
       <div className="mx-auto max-w-lg space-y-4 px-4 pb-8">
-        {!preview && (
+        {!preview && !textPlan && (
           <>
             <section className="rounded-2xl bg-surface p-4">
-              <h2 className="mb-1 font-semibold">Code einfügen</h2>
-              <p className="mb-3 text-sm text-muted">In WhatsApp die Nachricht mit „SZANEGYM:…“ lange drücken → Kopieren → hier einfügen.</p>
+              <h2 className="mb-1 font-semibold">Code oder Text einfügen</h2>
+              <p className="mb-3 text-sm text-muted">Einen Code aus WhatsApp („SZANEGYM:…“ lange drücken → Kopieren) oder einen Plan als Text einfügen, z. B. von Claude.</p>
               <textarea
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="SZANEGYM:…"
+                placeholder="SZANEGYM:… oder Plan als Text"
                 rows={3}
                 className="mb-3 w-full rounded-xl bg-surface-2 p-3 font-mono text-sm outline-none"
               />
@@ -105,7 +121,7 @@ export function ImportPage() {
             <section className="rounded-2xl bg-surface p-4">
               <h2 className="mb-1 font-semibold">Datei wählen</h2>
               <p className="mb-3 text-sm text-muted">
-                Eine <span className="font-mono">.szanegym</span>-Datei, z. B. aus „Downloads“ oder „Dateien“ (iPhone: in WhatsApp Datei → Teilen → „In Dateien sichern“).
+                Eine <span className="font-mono">.szanegym</span>-Datei oder ein Plan als <span className="font-mono">.md</span>-/<span className="font-mono">.txt</span>-Datei, z. B. aus „Downloads“ oder „Dateien“ (iPhone: in WhatsApp Datei → Teilen → „In Dateien sichern“).
               </p>
               <input ref={fileInput} type="file" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
               <button
@@ -115,7 +131,35 @@ export function ImportPage() {
                 <FileUp className="size-5" /> Datei auswählen
               </button>
             </section>
+
+            <section className="rounded-2xl bg-surface p-4">
+              <h2 className="mb-1 font-semibold">Plan mit Claude erstellen</h2>
+              <p className="mb-3 text-sm text-muted">
+                Kopiere den Prompt, füge ihn in Claude ein und trage deine Wünsche ein (Ziel, Tage pro Woche, Geräte). Die Antwort kopierst du und fügst sie oben ein – die Übungen werden automatisch zugeordnet.
+              </p>
+              <button
+                disabled={!exercises}
+                onClick={() => {
+                  const names = (exercises ?? []).filter((e) => !e.archivedAt).map((e) => e.name).sort((a, b) => a.localeCompare(b, 'de'))
+                  void copyText(buildClaudePrompt(names)).then(() => toast('Prompt kopiert – jetzt in Claude einfügen'))
+                }}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 font-medium text-accent disabled:opacity-50"
+              >
+                <Sparkles className="size-5" /> Prompt für Claude kopieren
+              </button>
+            </section>
           </>
+        )}
+
+        {textPlan && (
+          <TextImportView
+            plan={textPlan}
+            onCancel={() => {
+              setTextPlan(null)
+              setCode('')
+              if (incoming) navigate('/import', { replace: true, state: null })
+            }}
+          />
         )}
 
         {error && (

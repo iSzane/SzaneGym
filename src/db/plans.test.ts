@@ -3,6 +3,7 @@ import { freshDb } from '@/test/testDb'
 import {
   addDay,
   addExerciseToDay,
+  copyDay,
   createPlan,
   deleteDay,
   deletePlan,
@@ -12,6 +13,7 @@ import {
   nextPlanDay,
   removePlanExercise,
   reorderDayExercises,
+  swapPlanExercise,
 } from './plans'
 import { getSettings } from './settings'
 import { TEMPLATES, createPlanFromTemplate, ensureDefaultPlan } from '@/domain/templates'
@@ -74,6 +76,67 @@ describe('Pläne', () => {
     await deletePlan(plan.id, db)
     expect(await db.planDays.where('planId').equals(plan.id).count()).toBe(0)
     expect((await getSettings(db)).activePlanId).toBe(copy.id)
+  })
+
+  it('Trainingstag kopieren: im selben Plan mit „(Kopie)“, in einem anderen Plan mit Kürzel/Farbe', async () => {
+    const db = await freshDb()
+    const p1 = await createPlan('P1', db)
+    const p2 = await createPlan('P2', db)
+    const day = await addDay(p1.id, 'A Tag', db)
+    await db.planDays.update(day.id, { shortLabel: 'AT', labelColor: '#60a5fa' })
+    const a = await addExerciseToDay(day.id, ex('squat_barbell'), db)
+    await addExerciseToDay(day.id, ex('leg_press'), db)
+    await db.planExercises.update(a.id, { sets: 5, startWeight: 60 })
+
+    const same = await copyDay(day.id, p1.id, db)
+    expect(same).toMatchObject({ planId: p1.id, name: 'A Tag (Kopie)', orderIndex: 1 })
+    expect(same.shortLabel).toBeUndefined()
+    expect(same.labelColor).toBeUndefined()
+    const again = await copyDay(day.id, p1.id, db)
+    expect(again.name).toBe('A Tag (Kopie) 2')
+
+    const other = await copyDay(day.id, p2.id, db)
+    expect(other).toMatchObject({ planId: p2.id, name: 'A Tag', shortLabel: 'AT', labelColor: '#60a5fa', orderIndex: 0 })
+    const copied = await getDayExercises(other.id, db)
+    expect(copied.map((e) => [e.exerciseId, e.orderIndex])).toEqual([[a.exerciseId, 0], [ex('leg_press').id, 1]].map(([id, i]) => [id, i]))
+    expect(copied[0]).toMatchObject({ sets: 5, startWeight: 60 })
+    expect(copied[0]!.id).not.toBe(a.id)
+    // Original bleibt unverändert
+    expect(await getDayExercises(day.id, db)).toHaveLength(2)
+    expect((await copyDay(day.id, p2.id, db)).name).toBe('A Tag 2')
+  })
+
+  it('Übung tauschen behält Platz, Sätze und Bereich, setzt Gewicht/Notiz/Schritt zurück', async () => {
+    const db = await freshDb()
+    await db.exercises.bulkPut([ex('cable_lateral_raise'), ex('machine_lateral_raise'), ex('plank'), ex('leg_extension')])
+    const plan = await createPlan('A', db)
+    const day = await addDay(plan.id, 'Tag', db)
+    const first = await addExerciseToDay(day.id, ex('leg_extension'), db)
+    const cable = await addExerciseToDay(day.id, ex('cable_lateral_raise'), db)
+    await db.planExercises.update(cable.id, {
+      sets: 4,
+      repMin: 10,
+      repMax: 15,
+      restSeconds: 75,
+      warmupSets: 1,
+      startWeight: 12.5,
+      weightStep: 1.25,
+      notes: 'Stufe 3',
+      setPlans: [{ repMin: 10, repMax: 15, weight: 12.5 }, { repMin: 8, repMax: 12, weight: 10 }],
+    })
+    const swapped = await swapPlanExercise(cable.id, ex('machine_lateral_raise'), db)
+    expect(swapped).toMatchObject({ id: cable.id, exerciseId: ex('machine_lateral_raise').id, orderIndex: 1, sets: 4, repMin: 10, repMax: 15, restSeconds: 75, warmupSets: 1, notes: '' })
+    expect(swapped.startWeight).toBeUndefined()
+    expect(swapped.weightStep).toBe(ex('machine_lateral_raise').defaultWeightStep)
+    expect(swapped.setPlans).toEqual([{ repMin: 10, repMax: 15 }, { repMin: 8, repMax: 12 }])
+    expect((await getDayExercises(day.id, db)).map((e) => e.id)).toEqual([first.id, cable.id])
+
+    // Wiederholungen → Halten: komplett Standardwerte der neuen Übung
+    const plank = await swapPlanExercise(cable.id, ex('plank'), db)
+    expect(plank).toMatchObject({ id: cable.id, exerciseId: ex('plank').id, orderIndex: 1, sets: 3, repMin: 30, repMax: 60 })
+    expect(plank.setPlans).toBeUndefined()
+    expect(plank.warmupSets).toBeUndefined()
+    expect(await db.planExercises.count()).toBe(2)
   })
 
   it('nächster Trainingstag folgt auf den zuletzt trainierten', async () => {
