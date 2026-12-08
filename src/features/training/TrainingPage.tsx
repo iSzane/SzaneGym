@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Dumbbell, Minus, Play, Trophy } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Dumbbell, Minus, Play, Trophy, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -83,7 +83,17 @@ export function TrainingPage() {
 
   return (
     <>
-      <PageHeader eyebrow={date} title={settings?.userName ? <>Hi <span className="text-accent">{settings.userName}</span></> : 'Training'} />
+      <PageHeader
+        eyebrow={date}
+        title={settings?.userName ? <>Hi <span className="text-accent">{settings.userName}</span></> : 'Training'}
+        alert={
+          backupDue && (
+            <Link to="/settings" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-orange-400 active:bg-surface-2" aria-label="Zeit für ein Backup – Einstellungen öffnen" title="Zeit für ein Backup">
+              <TriangleAlert className="size-5" />
+            </Link>
+          )
+        }
+      />
       <div className="space-y-3 px-4 pb-6 tabular-nums">
         <section aria-label="Diese Woche" className="rounded-2xl bg-surface">
          <div
@@ -131,16 +141,6 @@ export function TrainingPage() {
           />
           <StatTile icon={<Trophy />} value={stats ? String(stats.records) : '–'} label="Rekorde · 30 T." />
         </div>
-
-        {backupDue && (
-          <Link to="/settings" className="flex items-center gap-3 rounded-2xl bg-warn/12 px-4 py-3 text-sm">
-            <span className="flex-1">
-              <span className="font-semibold text-orange-300">Zeit für ein Backup</span>
-              <span className="block text-xs text-muted">Sichere deine Trainings, falls dein Handy mal weg ist.</span>
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted" />
-          </Link>
-        )}
 
         {running && (
           <Link to="/workout" className="flex items-center gap-3 rounded-[20px] border border-accent/50 bg-accent/10 p-4">

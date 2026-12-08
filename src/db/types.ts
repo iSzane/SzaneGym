@@ -191,6 +191,8 @@ export interface WorkoutExercise {
   weightStep?: number
   /** Gewichtsstufen des Geräts zum Trainingszeitpunkt (Momentaufnahme) */
   weightSteps?: number[]
+  /** Gerät der Planübung zum Trainingszeitpunkt */
+  machineId?: string
 }
 
 export type SetType = 'warmup' | 'working' | 'drop'
@@ -259,6 +261,8 @@ export interface Settings {
   defaultPlanCreated?: boolean
   /** Eigene Sterne: Übungs-ID → true/false (überschreibt die Empfehlung aus dem Katalog) */
   starOverrides?: Record<string, boolean>
+  /** Empfehlungen (Gewicht/Wdh. fürs nächste Training) anzeigen – Standard: an */
+  showSuggestions?: boolean
 }
 
 export interface SettingRow<K extends keyof Settings = keyof Settings> {

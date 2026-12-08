@@ -1,10 +1,12 @@
-# Veröffentlicht die Web-App (für das iPhone) auf GitHub Pages – nur per Hand (Actions → Deploy → Run workflow).
-# Automatisch bei jedem Push wieder einschalten, sobald GitHub Pages fürs Repository verfügbar ist:
-#   push:
-#     branches: [main]
+# Veröffentlicht die Web-App (für das iPhone) auf GitHub Pages.
+# Automatisch NUR bei einem Versions-Tag (z. B. v0.27.0) – normale Pushes auf main verändern die iPhone-App nicht.
+# Ausrollen: git tag v0.27.0 && git push origin v0.27.0   (oder per Hand: Actions → Deploy → Run workflow)
 name: Deploy
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:

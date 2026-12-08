@@ -1,13 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, Cloud, Plus, Search, X } from 'lucide-react'
+import { ChevronRight, Cloud, Download, Plus, Search, Share2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { PageHeader, headerButton } from '@/components/ui/PageHeader'
 import { ConfirmSheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
-import { addCatalogMachine, addCustomMachine, deleteMachine, loadCatalog, refreshCatalog, type CatalogEntry, type MachineCatalog } from '@/db/machines'
+import { addCatalogMachine, addCustomMachine, deleteMachine, importMachines, loadCatalog, refreshCatalog, type CatalogEntry, type MachineCatalog } from '@/db/machines'
 import type { Machine } from '@/db/types'
+import { buildMachinesFile, machineFileName, MachinesFileError, parseMachinesFile } from '@/domain/machineShare'
 import { formatNumber } from '@/lib/format'
+import { shareFile } from '@/platform/share'
 import { MachineSheet } from './MachineSheet'
 
 const KIND_LABELS: Record<Machine['kind'], string> = { selectorized: 'Stapel', plate_loaded: 'Scheiben', other: 'Sonstiges' }
@@ -63,6 +65,25 @@ export function MachinesPage() {
   }
 
   // Hinzufügen bleibt in der Liste: das Gerät wandert nach „Meine Geräte“, die Stufen erfasst du danach per Antippen
+  const shareAll = async () => {
+    const list = (mine ?? []).filter((m) => m.weights.length > 0)
+    if (list.length === 0) return toast('Noch keine Geräte mit Stufen zum Teilen')
+    try {
+      const res = await shareFile(machineFileName(), JSON.stringify(buildMachinesFile(list)), 'SzaneGym Geräte-Stufen')
+      if (res !== 'cancelled') toast(res === 'downloaded' ? 'Datei heruntergeladen' : 'Geräte-Stufen geteilt')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Teilen fehlgeschlagen')
+    }
+  }
+  const importFile = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const r = await importMachines(parseMachinesFile(await file.text()))
+      toast(`Importiert: ${r.added} neu, ${r.filled} Stufen ergänzt, ${r.kept} unverändert`)
+    } catch (err) {
+      toast(err instanceof MachinesFileError ? err.message : 'Datei konnte nicht gelesen werden')
+    }
+  }
   const add = async (entry: CatalogEntry) => {
     await addCatalogMachine(entry)
     toast(`„${entry.name}“ zu „Meine Geräte“ hinzugefügt – tippe es an, um die Stufen einzutragen`)
@@ -89,6 +110,22 @@ export function MachinesPage() {
           <Search className="size-4 text-muted" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Gerät suchen" aria-label="Gerät suchen" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
         </label>
+        <div className="flex gap-2">
+          <button onClick={() => void shareAll()} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface text-[13px] font-semibold text-muted active:bg-surface-2">
+            <Share2 className="size-4" /> Stufen teilen
+          </button>
+          <label className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-surface text-[13px] font-semibold text-muted active:bg-surface-2">
+            <Download className="size-4" /> Stufen importieren
+            <input
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                void importFile(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        </div>
         {status.text && (
           <p role="status" className="text-[12px] text-muted">
             {status.text}

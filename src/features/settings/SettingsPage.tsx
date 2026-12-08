@@ -193,6 +193,9 @@ export function SettingsPage() {
           <Row label="Pausentimer anzeigen" hint="Zeigt nach jedem Satz die Pause herunterzählend an">
             <Toggle checked={settings.showRestTimer} onChange={update('showRestTimer')} />
           </Row>
+          <Row label="Empfehlungen" hint="Gewicht und Wiederholungen fürs nächste Training vorschlagen">
+            <Toggle checked={settings.showSuggestions !== false} onChange={update('showSuggestions')} />
+          </Row>
           <Row label="RIR-Eingabe anzeigen" hint="Wiederholungen im Tank – standardmäßig aus">
             <Toggle checked={settings.showRir} onChange={update('showRir')} />
           </Row>

@@ -10,6 +10,7 @@ import {
   History,
   Layers,
   Minus,
+  Cog,
   MoreVertical,
   NotebookPen,
   Plus,
@@ -56,6 +57,7 @@ import { NumberInput } from '@/components/ui/NumberInput'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { useNow, useRestTimer, useWakeLock } from './restTimer'
 import { RecentSessions } from './RecentSessions'
+import { MachineInfoSheet } from './MachineInfoSheet'
 import { SuggestionInfo } from './SuggestionInfo'
 import { stepDown, stepUp } from '@/domain/machines'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, type LoadKind } from '@/domain/load'
@@ -472,6 +474,7 @@ function ExerciseCard({
   const unit = settings?.unit ?? 'kg'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [machineOpen, setMachineOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
@@ -790,6 +793,8 @@ function ExerciseCard({
         </button>
       </Sheet>
 
+      {we.machineId && <MachineInfoSheet open={machineOpen} onClose={() => setMachineOpen(false)} machineId={we.machineId} currentWeight={sets.find((x) => x.setType === 'working')?.targetWeight} unit={unit} />}
+
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={exercise?.name ?? 'Übung'}>
         <SheetAction
           icon={NotebookPen}
@@ -800,6 +805,16 @@ function ExerciseCard({
             setNoteOpen(true)
           }}
         />
+        {we.machineId && (
+          <SheetAction
+            icon={Cog}
+            label="Gerät & Sitzhöhe"
+            onClick={() => {
+              setMenuOpen(false)
+              setMachineOpen(true)
+            }}
+          />
+        )}
         <SheetAction
           icon={Plus}
           label="Satz hinzufügen"

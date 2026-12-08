@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { normalizeWeights } from '@/domain/machines'
+import type { MachinesFile } from '@/domain/machineShare'
 import { newId } from '@/lib/id'
 import { db as defaultDb, type SzaneGymDB } from './db'
 import bundled from './seed/machines.json'
@@ -99,4 +100,37 @@ export async function assignMachine(planExerciseId: string, machineId: string | 
   await db.planExercises.update(planExerciseId, { machineId })
   const day = await db.planDays.get(pe.planDayId)
   if (day) await db.plans.update(day.planId, { updatedAt: Date.now() })
+}
+
+export interface MachineImportResult {
+  added: number
+  filled: number
+  kept: number
+}
+
+/**
+ * Geräte aus einer Datei übernehmen – ohne etwas zu überschreiben:
+ * unbekannte Geräte werden angelegt, bekannte (gleicher Katalog-Schlüssel oder Name) bekommen nur Stufen, wenn sie noch keine haben.
+ */
+export async function importMachines(file: MachinesFile, db: SzaneGymDB = defaultDb): Promise<MachineImportResult> {
+  const result: MachineImportResult = { added: 0, filled: 0, kept: 0 }
+  await db.transaction('rw', db.machines, async () => {
+    const existing = await db.machines.toArray()
+    for (const m of file.machines) {
+      const match = existing.find((e) => (m.catalogKey && e.catalogKey === m.catalogKey) || e.name.trim().toLowerCase() === m.name.trim().toLowerCase())
+      if (!match) {
+        const created: Machine = { id: newId(), catalogKey: m.catalogKey, name: m.name, brand: m.brand, series: m.series, kind: m.kind, exerciseKeys: m.exerciseKeys, weights: m.weights, updatedAt: Date.now() }
+        await db.machines.add(created)
+        existing.push(created)
+        result.added++
+      } else if (match.weights.length === 0 && m.weights.length > 0) {
+        await db.machines.update(match.id, { weights: m.weights, updatedAt: Date.now() })
+        match.weights = m.weights
+        result.filled++
+      } else {
+        result.kept++
+      }
+    }
+  })
+  return result
 }

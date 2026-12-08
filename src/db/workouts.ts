@@ -4,6 +4,7 @@ import { db as defaultDb } from './db'
 import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, WorkoutSet } from './types'
 import { defaultPlanExercise, getDayExercises } from './plans'
 import { newId } from '@/lib/id'
+import { getSettings } from './settings'
 import { dismissedSuggestion, e1rm, suggestNext, type PerformedSet, type ProgressionParams, type Suggestion } from '@/domain/progression'
 import { bodyweightAt, effectiveLoad, loadKind, warmupTargets, type LoadKind } from '@/domain/load'
 import { bestE1rm, estimateStartWeight, type StartSource } from '@/domain/startWeight'
@@ -55,6 +56,13 @@ export function progressionParams(
 }
 
 /** Gewichtsstufen des Geräts (leer/undefined = freie Schritte) */
+/** Empfehlungen aus: statt eines Vorschlags dasselbe Gewicht und dieselben Wdh. wie zuletzt, ohne Hinweise */
+export function plainSuggestion(s: Suggestion, last: PerformedSet[], sets: number): Suggestion {
+  if (s.type === 'first' || last.length === 0) return s
+  const lastReps = (i: number) => last[i]?.reps ?? last[last.length - 1]!.reps
+  return { type: 'first', weight: s.previousWeight, targetReps: Array.from({ length: sets }, (_, i) => lastReps(i)) }
+}
+
 export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<number[] | undefined> {
   if (!machineId) return undefined
   const weights = (await db.machines.get(machineId))?.weights
@@ -111,6 +119,7 @@ export interface PlannedExercise {
 /** Vorschläge für alle Übungen eines Trainingstags (für „Heute dran“ und den Trainingsstart). */
 export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = defaultDb): Promise<PlannedExercise[]> {
   const pes = await getDayExercises(planDayId, db)
+  const suggestionsOn = (await getSettings(db)).showSuggestions !== false
   const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
   return Promise.all(
     pes.map(async (pe, i) => {
@@ -118,6 +127,7 @@ export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = def
       const ctx = await loadContext(exs[i], Date.now(), db)
       const weightSteps = await machineWeights(pe.machineId, db)
       let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps })
+      if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last?.sets ?? [], pe.sets)
       if (suggestion.type === 'first' && suggestion.weight == null) {
         const est = await estimateStartFor(exs[i], pe, Date.now(), db)
         if (est != null) suggestion = { ...suggestion, weight: est }
@@ -155,6 +165,7 @@ async function buildWorkoutExercise(
   const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
   const weightSteps = await machineWeights(spec.machineId, db)
   let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
+  if ((await getSettings(db)).showSuggestions === false) suggestion = plainSuggestion(suggestion, last?.sets ?? [], spec.sets)
   let estimatedStart: boolean | undefined
   if (suggestion.type === 'first' && suggestion.weight == null) {
     const est = await estimateStartFor(await db.exercises.get(spec.exerciseId), spec, before, db)
@@ -185,8 +196,9 @@ async function buildWorkoutExercise(
     restSeconds: spec.restSeconds,
     weightStep: spec.weightStep,
     weightSteps,
+    machineId: spec.machineId,
   }
-  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep).map((t, j) => ({
+  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep, weightSteps).map((t, j) => ({
     id: newId(),
     workoutExerciseId: weId,
     orderIndex: j,
@@ -364,7 +376,7 @@ export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = d
   const first = sets.find((s) => s.setType === 'working')
   const we = await db.workoutExercises.get(workoutExerciseId)
   const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5)
+  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5, we?.weightSteps)
   await db.transaction('rw', db.workoutSets, async () => {
     await Promise.all(sets.map((s) => db.workoutSets.update(s.id, { orderIndex: s.orderIndex + 1 })))
     await db.workoutSets.add({
@@ -411,7 +423,7 @@ async function applyTargets(weId: string, weight: number | undefined, reps: numb
   if (warmups.some((s) => !s.completedAt)) {
     const we = await db.workoutExercises.get(weId)
     const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5)
+    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps)
     await Promise.all(warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight }))))
   }
   await Promise.all(
@@ -639,6 +651,7 @@ export interface NextSuggestion {
  * das jüngste dieser Übung ist (sonst wäre der Vorschlag veraltet).
  */
 export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaultDb): Promise<NextSuggestion[]> {
+  if ((await getSettings(db)).showSuggestions === false) return []
   const wes = await db.workoutExercises.where('workoutId').equals(workoutId).sortBy('orderIndex')
   const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
   const result: NextSuggestion[] = []

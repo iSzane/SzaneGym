@@ -137,3 +137,62 @@ describe('Übungen einem Gerät zuweisen', () => {
     expect((await db.planExercises.get(pe.id))!.machineId).toBeUndefined()
   })
 })
+
+describe('Empfehlungen ausschalten', () => {
+  it('ohne Empfehlungen gilt zuletzt: gleiches Gewicht und gleiche Wdh., keine Hinweise', async () => {
+    const { plainSuggestion } = await import('./workouts')
+    const { suggestNext } = await import('@/domain/progression')
+    const p = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5, trigger: 'majority' as const }
+    const last = [{ weight: 50, reps: 12 }, { weight: 50, reps: 12 }]
+    const s = suggestNext(last, [], p)
+    expect(s.type).toBe('weight_up')
+    expect(plainSuggestion(s, last, 2)).toEqual({ type: 'first', weight: 50, targetReps: [12, 12] })
+    const first = suggestNext([], [], { ...p, startWeight: 20 })
+    expect(plainSuggestion(first, [], 2)).toBe(first)
+  })
+
+  it('Einstellung gilt für Trainingsstart und Rückblick', async () => {
+    const { setSetting } = await import('./settings')
+    const { startWorkout, nextSuggestions } = await import('./workouts')
+    const db = await freshDb()
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'A', db)
+    await addExerciseToDay(day.id, ex('chest_press_machine'), db)
+    await setSetting('showSuggestions', false, db)
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
+    expect(we!.suggestionType).toBeUndefined()
+    expect(await nextSuggestions(w.id, db)).toEqual([])
+  })
+})
+
+describe('Geräte teilen und warmup auf Stufen', () => {
+  it('Import legt neue Geräte an, füllt nur leere Stufen und überschreibt nichts', async () => {
+    const { buildMachinesFile, parseMachinesFile } = await import('@/domain/machineShare')
+    const { importMachines } = await import('./machines')
+    const dbA = await freshDb()
+    const a = await addCustomMachine('Presse', 'selectorized', dbA)
+    await updateMachine(a.id, { weights: [40, 50, 60], seatHeight: 'Sitz 4' }, dbA)
+    const b = await addCustomMachine('Rudern', 'selectorized', dbA)
+    await updateMachine(b.id, { weights: [10, 20] }, dbA)
+    const text = JSON.stringify(buildMachinesFile(await dbA.machines.toArray()))
+    expect(text).not.toContain('Sitz 4')
+
+    const dbB = await freshDb()
+    const mine = await addCustomMachine('presse', 'selectorized', dbB)
+    const own = await addCustomMachine('Rudern', 'selectorized', dbB)
+    await updateMachine(own.id, { weights: [5, 15] }, dbB)
+    const res = await importMachines(parseMachinesFile(text), dbB)
+    expect(res).toEqual({ added: 0, filled: 1, kept: 1 })
+    expect((await dbB.machines.get(mine.id))!.weights).toEqual([40, 50, 60])
+    expect((await dbB.machines.get(own.id))!.weights).toEqual([5, 15])
+    expect(() => parseMachinesFile('{"format":"x"}')).toThrow()
+  })
+
+  it('Aufwärmgewichte rasten auf Gerätestufen', async () => {
+    const { warmupTargets } = await import('@/domain/load')
+    expect(warmupTargets(2, 70, 'weight', 2.5, [10, 20, 30, 40, 50, 60, 70]).map((t) => t.weight)).toEqual([30, 50])
+    expect(warmupTargets(1, 60, 'weight', 2.5, [10, 20, 30, 40, 50, 60]).map((t) => t.weight)).toEqual([30])
+    expect(warmupTargets(1, 60, 'weight', 2.5).map((t) => t.weight)).toEqual([30])
+  })
+})

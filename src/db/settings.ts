@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showRestTimer: false,
   inputMode: 'keyboard',
   userName: '',
+  showSuggestions: true,
   seedVersion: 0,
 }
 

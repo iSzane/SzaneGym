@@ -12,11 +12,13 @@ interface Props {
   /** Zurück-Ziel; ohne Angabe ist es eine Hauptseite mit großem Titel und Zahnrad */
   backTo?: string
   action?: ReactNode
+  /** Hinweis-Symbol links neben dem Zahnrad (nur Hauptseiten) */
+  alert?: ReactNode
 }
 
 export const headerButton = 'flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-muted active:bg-surface-2'
 
-export function PageHeader({ title, eyebrow, backTo, action }: Props) {
+export function PageHeader({ title, eyebrow, backTo, action, alert }: Props) {
   const main = !backTo
   const settings = useSettings()
   const navigate = useNavigate()
@@ -43,6 +45,7 @@ export function PageHeader({ title, eyebrow, backTo, action }: Props) {
         <h1 className={`truncate font-extrabold ${main ? 'text-[26px] tracking-tight' : 'text-[19px]'}`}>{title}</h1>
       </div>
       {action}
+      {main && !action && alert}
       {main && !action && (
         settings?.avatar ? (
           <Link to="/settings" className="rounded-full active:opacity-80" aria-label="Einstellungen">
