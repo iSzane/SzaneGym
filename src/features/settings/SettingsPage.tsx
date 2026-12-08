@@ -196,6 +196,9 @@ export function SettingsPage() {
           <Row label="Empfehlungen" hint="Gewicht und Wiederholungen fürs nächste Training vorschlagen">
             <Toggle checked={settings.showSuggestions !== false} onChange={update('showSuggestions')} />
           </Row>
+          <Row label="Ausdauertraining" hint="Eigener Tab: Einheiten erfassen und das Wochenziel verfolgen – standardmäßig aus">
+            <Toggle checked={settings.showCardio === true} onChange={update('showCardio')} />
+          </Row>
           <Row label="RIR-Eingabe anzeigen" hint="Wiederholungen im Tank – standardmäßig aus">
             <Toggle checked={settings.showRir} onChange={update('showRir')} />
           </Row>

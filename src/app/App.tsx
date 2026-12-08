@@ -9,6 +9,7 @@ import { DayEditorPage } from '@/features/plans/DayEditorPage'
 import { ExercisesPage } from '@/features/exercises/ExercisesPage'
 import { ExercisePickerPage } from '@/features/exercises/ExercisePickerPage'
 import { NewExercisePage } from '@/features/exercises/NewExercisePage'
+import { CardioPage } from '@/features/cardio/CardioPage'
 import { MachinesPage } from '@/features/machines/MachinesPage'
 import { ImportPage } from '@/features/share/ImportPage'
 import { HistoryPage } from '@/features/history/HistoryPage'
@@ -31,6 +32,7 @@ const router = createBrowserRouter(
       { path: 'plans/:planId/days/:dayId', element: <DayEditorPage /> },
       { path: 'plans/:planId/days/:dayId/add', element: <ExercisePickerPage /> },
       { path: 'exercises', element: <ExercisesPage /> },
+      { path: 'cardio', element: <CardioPage /> },
       { path: 'machines', element: <MachinesPage /> },
       { path: 'exercises/new', element: <NewExercisePage /> },
       { path: 'exercises/:exerciseId/edit', element: <NewExercisePage /> },

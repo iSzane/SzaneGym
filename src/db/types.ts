@@ -113,6 +113,22 @@ export interface Machine {
   updatedAt: number
 }
 
+/** Ausdauereinheit (Laufen, Rad …) – nur wenn das Feature in den Einstellungen aktiv ist */
+export interface CardioSession {
+  id: string
+  /** Beginn (Zeitstempel) */
+  date: number
+  type: 'run' | 'bike' | 'walk' | 'row' | 'swim' | 'other'
+  minutes: number
+  intensity: 'easy' | 'moderate' | 'hard'
+  avgHr?: number
+  /** Anstrengung 1–10 */
+  rpe?: number
+  distanceKm?: number
+  notes?: string
+  createdAt: number
+}
+
 export interface SetPlan {
   repMin: number
   repMax: number
@@ -263,6 +279,8 @@ export interface Settings {
   starOverrides?: Record<string, boolean>
   /** Empfehlungen (Gewicht/Wdh. fürs nächste Training) anzeigen – Standard: an */
   showSuggestions?: boolean
+  /** Ausdauer-Tab anzeigen – Standard: aus */
+  showCardio?: boolean
 }
 
 export interface SettingRow<K extends keyof Settings = keyof Settings> {

@@ -28,6 +28,7 @@ const backupSchema = z.object({
     bodyEntries: rows.default([]),
     // Ab Gerätekatalog; fehlt es, bleiben die Geräte beim Wiederherstellen unverändert
     machines: rows.optional(),
+    cardioSessions: rows.optional(),
   }),
 })
 
@@ -43,7 +44,7 @@ export interface BackupCounts {
 
 /** Alle Nutzerdaten. Eingebaute Übungen werden nicht gesichert – sie kommen aus der App selbst. */
 export async function exportBackup(db: SzaneGymDB = defaultDb): Promise<BackupFile> {
-  const [exercises, plans, planDays, planExercises, workouts, workoutExercises, workoutSets, personalRecords, settings, bodyEntries, machines] =
+  const [exercises, plans, planDays, planExercises, workouts, workoutExercises, workoutSets, personalRecords, settings, bodyEntries, machines, cardioSessions] =
     await Promise.all([
       db.exercises.filter((e) => e.isCustom).toArray(),
       db.plans.toArray(),
@@ -56,12 +57,13 @@ export async function exportBackup(db: SzaneGymDB = defaultDb): Promise<BackupFi
       db.settings.filter((s) => s.key !== 'seedVersion').toArray(),
       db.bodyEntries.toArray(),
       db.machines.toArray(),
+      db.cardioSessions.toArray(),
     ])
   return {
     format: BACKUP_FORMAT,
     version: 1,
     exportedAt: Date.now(),
-    data: { exercises, plans, planDays, planExercises, workouts, workoutExercises, workoutSets, personalRecords, settings, bodyEntries, machines },
+    data: { exercises, plans, planDays, planExercises, workouts, workoutExercises, workoutSets, personalRecords, settings, bodyEntries, machines, cardioSessions },
   } as unknown as BackupFile
 }
 
@@ -100,7 +102,7 @@ export async function restoreBackup(file: BackupFile, db: SzaneGymDB = defaultDb
   const d = file.data
   await db.transaction(
     'rw',
-    [db.exercises, db.plans, db.planDays, db.planExercises, db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords, db.settings, db.bodyEntries, db.machines],
+    [db.exercises, db.plans, db.planDays, db.planExercises, db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords, db.settings, db.bodyEntries, db.machines, db.cardioSessions],
     async () => {
       await Promise.all([
         db.exercises.clear(),
@@ -124,6 +126,10 @@ export async function restoreBackup(file: BackupFile, db: SzaneGymDB = defaultDb
       await db.personalRecords.bulkPut(d.personalRecords as never[])
       await db.settings.bulkPut(d.settings.filter((s) => s.key !== 'seedVersion') as never[])
       await db.bodyEntries.bulkPut(d.bodyEntries as never[])
+      if (d.cardioSessions) {
+        await db.cardioSessions.clear()
+        await db.cardioSessions.bulkPut(d.cardioSessions as never[])
+      }
       if (d.machines) {
         await db.machines.clear()
         await db.machines.bulkPut(d.machines as never[])

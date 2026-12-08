@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   inputMode: 'keyboard',
   userName: '',
   showSuggestions: true,
+  showCardio: false,
   seedVersion: 0,
 }
 

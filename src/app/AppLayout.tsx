@@ -1,11 +1,12 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { ClipboardList, Dumbbell, History, TrendingUp } from 'lucide-react'
+import { ClipboardList, Dumbbell, HeartPulse, History, TrendingUp } from 'lucide-react'
 import { useEffect, useRef, type ComponentType } from 'react'
 import { MuscleIcon } from '@/components/MuscleIcon'
 import { UpdatePrompt } from './UpdatePrompt'
 import { ToastHost } from '@/components/ui/Toast'
 import { useIncomingShare } from '@/platform/incoming'
 import { useAndroidBackButton } from '@/platform/backButton'
+import { useSettings } from '@/db/settings'
 
 const TABS: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { to: '/', label: 'Training', icon: Dumbbell },
@@ -14,11 +15,14 @@ const TABS: { to: string; label: string; icon: ComponentType<{ className?: strin
   { to: '/muscles', label: 'Muskeln', icon: MuscleIcon },
   { to: '/progress', label: 'Fortschritt', icon: TrendingUp },
 ]
+const CARDIO_TAB = { to: '/cardio', label: 'Ausdauer', icon: HeartPulse }
 
 export function AppLayout() {
   useIncomingShare()
   useAndroidBackButton()
   const { pathname } = useLocation()
+  const settings = useSettings()
+  const tabs = settings?.showCardio ? [...TABS, CARDIO_TAB] : TABS
   const mainRef = useRef<HTMLElement>(null)
   // Gym-Modus ist Vollbild – ohne Tab-Leiste
   const fullscreen = pathname.startsWith('/workout')
@@ -40,7 +44,7 @@ export function AppLayout() {
       {!fullscreen && (
         <nav className="pb-safe border-t border-surface-2 bg-[#0f1215]">
           <ul className="mx-auto flex max-w-lg">
-            {TABS.map(({ to, label, icon: Icon }) => (
+            {tabs.map(({ to, label, icon: Icon }) => (
               <li key={to} className="flex-1">
                 <NavLink
                   to={to}

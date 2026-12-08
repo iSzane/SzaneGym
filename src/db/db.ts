@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type {
   BodyEntry,
+  CardioSession,
   Exercise,
   Machine,
   PersonalRecord,
@@ -25,6 +26,7 @@ export class SzaneGymDB extends Dexie {
   settings!: EntityTable<SettingRow, 'key'>
   bodyEntries!: EntityTable<BodyEntry, 'id'>
   machines!: EntityTable<Machine, 'id'>
+  cardioSessions!: EntityTable<CardioSession, 'id'>
 
   constructor(name = 'szanegym') {
     super(name)
@@ -48,6 +50,10 @@ export class SzaneGymDB extends Dexie {
     // v3: Gerätekatalog (nur neue Tabelle – bestehende Daten bleiben unberührt)
     this.version(3).stores({
       machines: 'id, &catalogKey, name',
+    })
+    // v4: Ausdauertraining (nur neue Tabelle)
+    this.version(4).stores({
+      cardioSessions: 'id, date',
     })
   }
 }
