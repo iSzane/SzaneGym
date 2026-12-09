@@ -47,11 +47,16 @@ describe('recommendMuscles', () => {
 import { recommendProgression } from './muscleRecommendations'
 
 describe('recommendProgression', () => {
-  const item = (name: string, lastReps: number[]) => ({ exerciseId: name, name, muscle: 'chest' as Muscle, lastReps, weightStep: 2.5 })
+  const item = (name: string, lastReps: number[], repMax = 12, repMin = 8) => ({ exerciseId: name, name, muscle: 'chest' as Muscle, lastReps, weightStep: 2.5, repMin, repMax, trigger: 'majority' as const })
 
-  it('unter 12 Wdh. → mehr Wiederholungen, ab 12 → mehr Gewicht', () => {
+  it('Wiederholungsziel erreicht → mehr Gewicht, sonst mehr Wiederholungen', () => {
     const tips = recommendProgression([item('A', [10, 9, 8]), item('B', [12, 12]), item('C', [14, 12])])
     expect(tips.map((t) => [t.name, t.kind])).toEqual([['C', 'weight'], ['B', 'weight'], ['A', 'reps']])
+  })
+
+  it('richtet sich nach dem Wiederholungsbereich der Übung, nicht nach einer festen Zahl', () => {
+    const tips = recommendProgression([item('Kurz', [10, 10], 10, 6), item('Lang', [12, 12], 15, 12), item('Lang2', [15, 15], 15, 12)])
+    expect(Object.fromEntries(tips.map((t) => [t.name, t.kind]))).toEqual({ Kurz: 'weight', Lang: 'reps', Lang2: 'weight' })
   })
 
   it('überspringt Übungen ohne Historie', () => {

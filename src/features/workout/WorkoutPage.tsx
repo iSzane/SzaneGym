@@ -534,7 +534,13 @@ function ExerciseCard({
 
   const onComplete = async (set: WorkoutSet, weight: number | undefined, reps: number, rir: number | undefined) => {
     const wasDone = !!set.completedAt
+    // Rekord schon beim Abhaken melden (die Übung klappt nach dem letzten Satz ggf. gleich zu)
+    const wouldBePr =
+      !wasDone &&
+      set.setType === 'working' &&
+      prSetIds({ ...row, sets: sets.map((s) => (s.id === set.id ? { ...s, actualWeight: weight, actualReps: reps, completedAt: Date.now() } : s)) }, bodyweight).has(set.id)
     await completeSet(set.id, { weight, reps, rir })
+    if (wouldBePr) toast('🏆 Neuer persönlicher Rekord!')
     setSelectedId(null)
     // Nur korrigiert: keine neue Pause, nicht zur nächsten Übung springen
     if (wasDone) return
@@ -823,6 +829,17 @@ function ExerciseCard({
             void addSet(we.id)
           }}
         />
+        {sets.some((s) => !s.completedAt && s.setType !== 'warmup') && (
+          <SheetAction
+            icon={Trash2}
+            label="Satz entfernen"
+            onClick={() => {
+              setMenuOpen(false)
+              const open = sets.filter((s) => !s.completedAt && s.setType !== 'warmup')
+              void removeSet(open[open.length - 1]!.id)
+            }}
+          />
+        )}
         <SheetAction
           icon={Flame}
           label="Aufwärmsatz hinzufügen"
@@ -831,13 +848,13 @@ function ExerciseCard({
             void addWarmupSet(we.id)
           }}
         />
-        {sets.some((s) => !s.completedAt) && (
+        {sets.some((s) => !s.completedAt && s.setType === 'warmup') && (
           <SheetAction
             icon={Trash2}
-            label="Letzten offenen Satz entfernen"
+            label="Aufwärmsatz entfernen"
             onClick={() => {
               setMenuOpen(false)
-              const open = sets.filter((s) => !s.completedAt)
+              const open = sets.filter((s) => !s.completedAt && s.setType === 'warmup')
               void removeSet(open[open.length - 1]!.id)
             }}
           />

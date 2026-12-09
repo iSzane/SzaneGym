@@ -340,6 +340,14 @@ export function daysSince(at: number, now = Date.now()): number {
   return Math.round((today.getTime() - new Date(at).setHours(0, 0, 0, 0)) / DAY_MS)
 }
 
+/** Farbe für „zuletzt gemacht“: 0–2 Tage grün, 3 Tage gelb, ab 4 Tagen rot, noch nie grau */
+export function recencyClass(days: number | null): string {
+  if (days == null) return 'text-muted'
+  if (days >= 4) return 'text-danger'
+  if (days === 3) return 'text-yellow-300'
+  return 'text-success'
+}
+
 export function relativeDayLong(at: number, now = Date.now()): string {
   const days = daysSince(at, now)
   if (days <= 0) return 'heute'

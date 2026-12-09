@@ -284,7 +284,11 @@ export async function swapWorkoutExercise(workoutExerciseId: string, newExercise
   if (sets.some((s) => s.completedAt)) throw new Error('Es sind schon Sätze erledigt – füge die Übung stattdessen hinzu.')
   const workout = await db.workouts.get(we.workoutId)
   const base = await specForExercise(exercise, db)
-  const spec: ExerciseSpec = {
+  // Steht die neue Übung schon in einem Plan, gelten deren Vorgaben – nicht die der getauschten Übung
+  const known = await db.planExercises.where('exerciseId').equals(newExerciseId).last()
+  const spec: ExerciseSpec = known
+    ? { ...known, supersetGroup: we.supersetGroup, notes: '' }
+    : {
     ...base,
     exerciseId: newExerciseId,
     sets: sets.filter((s) => s.setType === 'working').length || base.sets,

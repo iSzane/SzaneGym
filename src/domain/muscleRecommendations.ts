@@ -1,5 +1,6 @@
-import type { Exercise, Muscle } from '@/db/types'
+import type { Exercise, Muscle, ProgressionTrigger } from '@/db/types'
 import { MUSCLE_LABELS } from '@/lib/labels'
+import { triggerMet } from './progression'
 
 /** Zielkorridor harter Sätze pro Muskel und Woche (wie in der Muskel-Map) */
 const MIN_SETS = 6
@@ -117,9 +118,6 @@ export function recommendMuscles(input: RecommendationInput): MuscleRecommendati
   return out.sort((a, b) => b.weight - a.weight).map(({ weight: _w, ...r }) => r)
 }
 
-/** Ab dieser Ø-Wiederholungszahl ist das Gewicht dran, darunter erst die Wiederholungen */
-export const REP_CEILING = 12
-
 export interface ProgressionInput {
   exerciseId: string
   name: string
@@ -128,6 +126,10 @@ export interface ProgressionInput {
   lastReps: number[]
   /** Gewichtsschritt des Plans in kg */
   weightStep: number
+  /** Wiederholungsbereich und Steigerungsregel dieser Übung im Plan */
+  repMin: number
+  repMax: number
+  trigger: ProgressionTrigger
 }
 
 export interface ProgressionTip {
@@ -141,9 +143,15 @@ export interface ProgressionTip {
   explanation: string[]
 }
 
+const TRIGGER_TEXT: Record<ProgressionTrigger, string> = {
+  majority: 'in mindestens der Hälfte der Sätze',
+  all_sets: 'in allen Sätzen',
+  first_set: 'im ersten Satz',
+}
+
 /**
- * Pro Übung: Unter 12 Wiederholungen im Schnitt → erst mehr Wiederholungen,
- * ab 12 → mehr Gewicht (Doppelte Progression).
+ * Pro Übung nach den Einstellungen dieser Übung im Plan (Wiederholungsbereich + Steigerungsregel):
+ * Ist das Wiederholungsziel erreicht → mehr Gewicht, sonst erst mehr Wiederholungen (Doppelte Progression).
  */
 export function recommendProgression(items: ProgressionInput[]): ProgressionTip[] {
   const tips: ProgressionTip[] = []
@@ -151,7 +159,8 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
     if (it.lastReps.length === 0) continue
     const avg = it.lastReps.reduce((a, b) => a + b, 0) / it.lastReps.length
     const avgText = fmt(avg)
-    if (avg < REP_CEILING) {
+    const range = it.repMin === it.repMax ? `${it.repMax}` : `${it.repMin}–${it.repMax}`
+    if (!triggerMet(it.lastReps, it)) {
       tips.push({
         exerciseId: it.exerciseId,
         name: it.name,
@@ -160,8 +169,8 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
         avgReps: avg,
         headline: `Mehr Wiederholungen · zuletzt Ø ${avgText} Wdh.`,
         explanation: [
-          `Beim letzten Training hast du bei ${it.name} im Schnitt ${avgText} Wiederholungen pro Satz geschafft – das ist unter ${REP_CEILING}.`,
-          `Bleib beim gleichen Gewicht und versuche in jedem Satz eine Wiederholung mehr. Erst wenn du bei ${REP_CEILING} Wiederholungen angekommen bist, ist das Gewicht dran.`,
+          `Beim letzten Training hast du bei ${it.name} im Schnitt ${avgText} Wiederholungen pro Satz geschafft. Für diese Übung ist ${range} Wdh. geplant.`,
+          `Bleib beim gleichen Gewicht und versuche in jedem Satz eine Wiederholung mehr. Sobald du ${TRIGGER_TEXT[it.trigger]} ${it.repMax} Wiederholungen schaffst, ist das Gewicht dran.`,
         ],
       })
     } else {
@@ -173,12 +182,13 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
         avgReps: avg,
         headline: `Mehr Gewicht · zuletzt Ø ${avgText} Wdh.`,
         explanation: [
-          `Beim letzten Training hast du bei ${it.name} im Schnitt ${avgText} Wiederholungen pro Satz geschafft – ab ${REP_CEILING} ist das Gewicht zu leicht, um noch maximal zu fordern.`,
-          `Erhöhe es beim nächsten Mal um etwa ${fmt(it.weightStep)} kg. Dadurch sinken die Wiederholungen zunächst wieder (meist auf 8–10), die du dann Training für Training zurück auf ${REP_CEILING} baust.`,
+          `Beim letzten Training hast du bei ${it.name} ${TRIGGER_TEXT[it.trigger]} ${it.repMax} Wiederholungen geschafft – das obere Ende deines Ziels (${range} Wdh.).`,
+          `Erhöhe das Gewicht beim nächsten Mal um etwa ${fmt(it.weightStep)} kg. Die Wiederholungen sinken dann zunächst wieder, die du Training für Training zurück auf ${it.repMax} baust.`,
         ],
       })
     }
   }
-  // Gewicht zuerst (dort ist die Steigerung überfällig), dann nach Wiederholungen aufsteigend
-  return tips.sort((a, b) => Number(b.kind === 'weight') - Number(a.kind === 'weight') || b.avgReps - a.avgReps)
+  // Gewicht zuerst (dort ist die Steigerung überfällig), dann nach Nähe zum Wiederholungsziel
+  const closeness = (t: ProgressionTip) => t.avgReps / (items.find((i) => i.exerciseId === t.exerciseId)?.repMax || 1)
+  return tips.sort((a, b) => Number(b.kind === 'weight') - Number(a.kind === 'weight') || closeness(b) - closeness(a))
 }

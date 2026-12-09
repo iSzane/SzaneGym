@@ -56,6 +56,9 @@ async function loadRecommendations() {
       muscle: byId.get(p.exerciseId)!.primaryMuscle,
       lastReps: lastReps.get(p.exerciseId) ?? [],
       weightStep: p.weightStep,
+      repMin: p.repMin,
+      repMax: p.repMax,
+      trigger: p.progressionTrigger,
     })),
   )
   const volume = recommendMuscles({
@@ -110,7 +113,7 @@ export function MuscleRecommendations() {
           {data.progression.length > 0 && (
             <>
               <Heading>STEIGERUNG BEIM NÄCHSTEN TRAINING</Heading>
-              <p className="px-1 text-[11px] text-muted">Nach dem letzten Training: unter 12 Wiederholungen im Schnitt → mehr Wiederholungen, ab 12 → mehr Gewicht.</p>
+              <p className="px-1 text-[11px] text-muted">Nach dem letzten Training und den Einstellungen jeder Übung im Plan: Wiederholungsziel erreicht → mehr Gewicht, sonst mehr Wiederholungen.</p>
               {data.progression.map((t) => (
                 <Row
                   key={t.exerciseId}

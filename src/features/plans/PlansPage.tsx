@@ -7,7 +7,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { createPlan, getDayExercises, getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import { DAY_MS, dayLabel, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
+import { DAY_MS, dayLabel, daysSince, recencyClass, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
 import { DEFAULT_LABEL_COLOR, labelStyle } from '@/lib/labelColors'
 import { formatDelta } from '@/features/workout/formatStats'
 import { ShareSheet } from '../share/ShareSheet'
@@ -48,6 +48,7 @@ export function PlansPage() {
             // Dauer wie auf dem Training-Tab geschätzt: Sätze × (Pause + 45 s), auf 5 min gerundet
             minutes: Math.round(pes.reduce((a, p) => a + p.sets * (p.restSeconds + 45), 0) / 60 / 5) * 5,
             when: last ? relativeDay(last.workout.startedAt) : 'noch nie',
+            whenDays: last ? daysSince(last.workout.startedAt) : null,
             isNext: d.id === next?.id,
           }
         }),
@@ -143,7 +144,7 @@ export function PlansPage() {
                         {d.count} Übungen · {d.sets} Sätze{d.minutes > 0 && ` · ~${d.minutes} min`}
                       </span>
                     </span>
-                    <span className={`shrink-0 text-[11px] font-semibold ${d.isNext ? 'text-accent' : 'text-muted'}`}>{d.when}</span>
+                    <span className={`shrink-0 text-[11px] font-semibold ${recencyClass(d.whenDays)}`}>{d.when}</span>
                     <ChevronRight className="size-4 shrink-0 text-muted" />
                   </Link>
                 ))}

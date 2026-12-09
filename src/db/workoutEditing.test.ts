@@ -80,6 +80,16 @@ describe('Übung im Training hinzufügen / tauschen / entfernen', () => {
     await expect(removeWorkoutExercise(we!.id, db)).rejects.toThrow()
   })
 
+  it('beim Tauschen gelten die Plan-Vorgaben der neuen Übung, nicht die der alten', async () => {
+    const { db, day } = await setup()
+    const hip = await byKey(db, 'hip_thrust_machine') // Plan: 3 × 8–10
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    await db.workoutExercises.update(we!.id, { repMin: 5, repMax: 6 })
+    const swapped = await swapWorkoutExercise(we!.id, hip.id, db)
+    expect(swapped).toMatchObject({ repMin: 8, repMax: 10 })
+  })
+
   it('entfernt eine unberührte Übung', async () => {
     const { db, day } = await setup()
     const w = await startWorkout(day.id, db)

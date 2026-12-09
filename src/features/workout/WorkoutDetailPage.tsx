@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isImportNote } from '@/lib/importNote'
-import { ArrowDown, ArrowUp, Clock, Share2, Dumbbell, Equal, Layers, Minus, NotebookPen, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Clock, Flame, Share2, Dumbbell, Equal, Layers, Minus, NotebookPen, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -148,14 +148,17 @@ export function WorkoutDetailPage() {
         <FeedbackCard key={summary.workout.id} workout={summary.workout} />
 
         {next.length > 0 && (
-          <section className="rounded-2xl bg-surface p-3.5">
-            <h2 className="mb-2 font-bold">Fürs nächste Mal</h2>
-            <ul className="divide-y divide-surface-2">
+          <details className="group rounded-2xl bg-surface p-3.5">
+            <summary className="flex cursor-pointer list-none items-center justify-between font-bold [&::-webkit-details-marker]:hidden">
+              Fürs nächste Mal
+              <ChevronDown className="size-5 text-muted transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <ul className="mt-2 divide-y divide-surface-2">
               {next.map((n) => (
                 <NextRow key={n.workoutExerciseId} n={n} unit={unit} />
               ))}
             </ul>
-          </section>
+          </details>
         )}
 
         {rows.map((r) => {
@@ -196,9 +199,9 @@ export function WorkoutDetailPage() {
                       <button
                         onClick={() => setEditing({ set: s, we: r.we, name: r.name, kind: r.kind })}
                         className="flex min-w-0 items-center gap-2 rounded-lg py-1.5 text-left active:bg-surface-2"
-                        aria-label={`Satz ${label} bearbeiten`}
+                        aria-label={s.setType === 'warmup' ? 'Aufwärmsatz bearbeiten' : `Satz ${label} bearbeiten`}
                       >
-                        <span className="w-4 shrink-0 text-muted">{label}</span>
+                        <span className={`w-4 shrink-0 ${s.setType === 'warmup' ? 'text-accent' : 'text-muted'}`}>{s.setType === 'warmup' ? <Flame className="size-3.5" aria-label="Aufwärmsatz" /> : label}</span>
                         <span className="flex-1 font-semibold">
                           {r.kind !== 'time' && <span className={weightCls}>{formatLoad(r.kind, s.actualWeight, unit)}</span>}
                           {r.kind !== 'time' && ' × '}
