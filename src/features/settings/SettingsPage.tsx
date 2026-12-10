@@ -22,7 +22,8 @@ import { exportFileName, workoutsToCsv, workoutsToPdfLines } from '@/domain/expo
 import { buildPdf } from '@/domain/pdf'
 import { relativeDay } from '@/db/stats'
 import type { Settings } from '@/db/types'
-import { isStandalone, platformKind } from '@/platform'
+import { isNative, isStandalone, platformKind } from '@/platform'
+import { AUTO_BACKUP_DIR, saveBeforeRestore } from '@/platform/autoBackup'
 
 const PLATFORM_LABEL = { android: 'Android-App', 'ios-web': 'iPhone (Web-App)', web: 'Browser' } as const
 
@@ -213,6 +214,18 @@ export function SettingsPage() {
               Sichern
             </button>
           </Row>
+          {isNative() && (
+            <Row
+              label="Automatische Sicherung"
+              hint={
+                settings.autoBackupError
+                  ? `Fehlgeschlagen: ${settings.autoBackupError}`
+                  : `Alle 7 Tage in Dokumente/${AUTO_BACKUP_DIR} · ${settings.lastAutoBackupAt ? `zuletzt ${relativeDay(settings.lastAutoBackupAt)}` : 'noch keine'}`
+              }
+            >
+              <span className={`text-sm font-semibold ${settings.autoBackupError ? 'text-danger' : 'text-success'}`}>{settings.autoBackupError ? 'Fehler' : 'Aktiv'}</span>
+            </Row>
+          )}
           <Row label="Backup einspielen" hint="Ersetzt alle Daten auf diesem Gerät">
             <button onClick={() => fileInput.current?.click()} className="h-11 rounded-lg bg-surface-2 px-4 font-semibold">
               Datei wählen
@@ -276,8 +289,14 @@ export function SettingsPage() {
         onConfirm={async () => {
           if (!pending) return
           try {
+            // Android: aktuellen Stand vorher sichern – so ist ein Versehen rückgängig zu machen
+            const safety = await saveBeforeRestore().catch(() => null)
+            if (safety === null) {
+              toast('Sicherung des aktuellen Stands fehlgeschlagen – nichts eingespielt')
+              return
+            }
             await restoreBackup(pending)
-            toast('Backup eingespielt')
+            toast(safety ? `Backup eingespielt – alter Stand liegt in Dokumente/${AUTO_BACKUP_DIR}` : 'Backup eingespielt')
           } catch {
             toast('Einspielen fehlgeschlagen – deine Daten sind unverändert')
           }

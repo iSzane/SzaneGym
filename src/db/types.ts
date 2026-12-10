@@ -280,6 +280,10 @@ export interface Settings {
   heightCm?: number
   activePlanId?: string
   lastBackupAt?: number
+  /** Letzte automatische Sicherung (Android, Dokumente/SzaneGym) */
+  lastAutoBackupAt?: number
+  /** Fehlermeldung der letzten automatischen Sicherung (leer = ok) */
+  autoBackupError?: string
   seedVersion: number
   /** Standardplan wurde beim ersten Start schon angelegt (bzw. es gab schon Pläne) */
   defaultPlanCreated?: boolean

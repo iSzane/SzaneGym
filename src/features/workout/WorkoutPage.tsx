@@ -62,6 +62,7 @@ import { SuggestionInfo } from './SuggestionInfo'
 import { stepDown, stepUp } from '@/domain/machines'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, type LoadKind } from '@/domain/load'
 import { e1rm } from '@/domain/progression'
+import { runAutoBackupIfDue } from '@/platform/autoBackup'
 import { PrBadge, Trend } from './Trend'
 
 interface Row {
@@ -207,6 +208,7 @@ export function WorkoutPage() {
       notes: workoutNote,
     })
     stopRest()
+    void runAutoBackupIfDue()
     if (!res) {
       toast('Kein Satz erledigt – Training verworfen')
       navigate('/', { replace: true })

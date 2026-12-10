@@ -3,6 +3,7 @@ import { ClipboardList, Dumbbell, HeartPulse, History, TrendingUp } from 'lucide
 import { useEffect, useRef, type ComponentType } from 'react'
 import { MuscleIcon } from '@/components/MuscleIcon'
 import { UpdatePrompt } from './UpdatePrompt'
+import { ShareRetryHost } from '@/components/ui/ShareRetryHost'
 import { ToastHost } from '@/components/ui/Toast'
 import { useIncomingShare } from '@/platform/incoming'
 import { useAndroidBackButton } from '@/platform/backButton'
@@ -41,6 +42,7 @@ export function AppLayout() {
         </div>
       </main>
       <ToastHost />
+      <ShareRetryHost />
       <UpdatePrompt />
       {!fullscreen && (
         <nav className="pb-safe border-t border-surface-2 bg-[#0f1215]">

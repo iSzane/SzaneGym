@@ -6,6 +6,7 @@ import { db } from './db/db'
 import { ensureSeed } from './db/seed'
 import { ensureDefaultPlan } from './domain/templates'
 import { requestPersistentStorage } from './platform'
+import { runAutoBackupIfDue } from './platform/autoBackup'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -28,6 +29,8 @@ async function start() {
       <App />
     </StrictMode>,
   )
+  // Android: alle 7 Tage still eine Sicherung in Dokumente/SzaneGym
+  void runAutoBackupIfDue(db)
 }
 
 void start()

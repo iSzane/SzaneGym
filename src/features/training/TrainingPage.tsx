@@ -69,8 +69,10 @@ export function TrainingPage() {
   const day = data?.days.find((d) => d.id === dayId)
   const isNext = day?.id === data?.next?.id
   const running = overview?.running
-  // Alle 2 Wochen erinnern – aber erst, wenn es überhaupt etwas zu sichern gibt
-  const backupDue = !!settings && (overview?.total ?? 0) > 0 && now - (settings.lastBackupAt ?? 0) > 14 * DAY_MS
+  // Erinnern, sobald die letzte Sicherung über 7 Tage her ist – aber erst, wenn es etwas zu sichern gibt.
+  // Android: die automatische Sicherung (Dokumente/SzaneGym) zählt mit, solange sie klappt.
+  const lastSaved = Math.max(settings?.lastBackupAt ?? 0, settings?.autoBackupError ? 0 : (settings?.lastAutoBackupAt ?? 0))
+  const backupDue = !!settings && (overview?.total ?? 0) > 0 && now - lastSaved > 7 * DAY_MS
   const increases = planned?.filter((p) => p.suggestion.type === 'weight_up').length ?? 0
   const minutes = planned ? Math.round(planned.reduce((a, p) => a + p.pe.sets * (p.pe.restSeconds + 45), 0) / 60 / 5) * 5 : 0
   const stats = overview?.stats
