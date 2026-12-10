@@ -19,6 +19,7 @@ interface Props {
 export function NumberInput({ value, onChange, label, min = 0, max = 9999, decimal = false, className = '' }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   // Ändert sich der Wert von außen (z. B. per +/−), verwerfen wir einen alten Entwurf
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Wert von außen geändert → Entwurf verwerfen
   useEffect(() => setDraft(null), [value])
 
   const commit = () => {

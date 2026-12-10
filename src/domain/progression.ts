@@ -99,9 +99,9 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   }
 
   if (!dropped && triggerMet(reps, p) && canAddWeight) {
-    // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
-    const rirs = atWeight.map((s) => s.rir).filter((r): r is number => r != null)
-    const veryEasy = rirs.length > 0 && Math.min(...rirs) >= 4
+    // RIR-Filter: alle Sätze mit RIR eingetragen und mindestens 3 über dem Ziel-RIR (Standard-Ziel 1 → RIR ≥ 4) → doppelter Schritt
+    const rirs = atWeight.map((s) => s.rir)
+    const veryEasy = rirs.length > 0 && rirs.every((r) => r != null && r >= (p.targetRir ?? 1) + 3)
     const next = stack ? stepUp(stack, weight, veryEasy ? 2 : 1)! : round(weight + p.weightStep * (veryEasy ? 2 : 1))
     const targetReps = Array.from({ length: p.sets }, (_, i) => {
       const s = last[i] ?? last[last.length - 1]!
@@ -122,7 +122,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   }
 
   const prevBelow =
-    beforeLast.length > 0 && beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
+    beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
   // Leichter geht auch auf der höchsten Gerätestufe – entscheidend ist nur, ob es eine tiefere Stufe gibt
   const canLower = weight !== 0 && (stack ? stepDown(stack, weight) != null : p.weightStep > 0)
   if (prevBelow && canLower) {

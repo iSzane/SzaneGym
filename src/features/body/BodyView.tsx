@@ -168,7 +168,7 @@ function EntrySheet({
   useEffect(() => {
     if (openAt != null) load(isoDay(openAt))
     // Nur beim Öffnen laden – nicht bei jeder Änderung der Liste (sonst würden Eingaben überschrieben)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- bewusst nur bei openAt
   }, [openAt])
 
   const num = (s: string) => {

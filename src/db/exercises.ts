@@ -100,7 +100,7 @@ export function isStarred(exercise: Pick<Exercise, 'id' | 'isRecommended'>, over
 /** Stern setzen bzw. entfernen – gespeichert in den Einstellungen, der Katalog bleibt unberührt */
 export async function setStarred(exercise: Pick<Exercise, 'id' | 'isRecommended'>, starred: boolean, db: SzaneGymDB = defaultDb): Promise<void> {
   const row = await db.settings.get('starOverrides')
-  const next = { ...((row?.value as Record<string, boolean> | undefined) ?? {}) }
+  const next = { ...(row?.value as Record<string, boolean> | undefined) }
   // Entspricht der Wunsch dem Katalog-Wert, braucht es keinen eigenen Eintrag
   if (starred === exercise.isRecommended) delete next[exercise.id]
   else next[exercise.id] = starred

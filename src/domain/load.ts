@@ -66,7 +66,11 @@ export function bodyweightAt(entries: Pick<BodyEntry, 'date' | 'weight'>[], at: 
  * Aufwärmsätze vor dem ersten Arbeitssatz: steigendes Gewicht (40 → 80 %), fallende Wdh.
  * Körpergewicht: keine Zusatzlast, eine Unterstützung bleibt erhalten.
  */
-export function warmupTargets(count: number, workingWeight: number | undefined, kind: LoadKind, step: number, stack?: number[]): { weight?: number; reps: number }[] {
+/**
+ * Aufwärmsätze zum Arbeitsgewicht. `base` = Eigengewicht des Geräts (Schlitten/Stange): die Prozente beziehen sich auf
+ * die tatsächlich bewegte Last, eingetragen wird weiter nur das aufgelegte Gewicht.
+ */
+export function warmupTargets(count: number, workingWeight: number | undefined, kind: LoadKind, step: number, stack?: number[], base = 0): { weight?: number; reps: number }[] {
   if (count <= 0 || kind === 'time') return []
   const reps = [10, 6, 4, 3, 2]
   return Array.from({ length: count }, (_, i) => {
@@ -76,10 +80,11 @@ export function warmupTargets(count: number, workingWeight: number | undefined, 
     } else if (workingWeight != null && workingWeight > 0) {
       const pct = count === 1 ? 0.5 : 0.4 + (0.4 * i) / (count - 1)
       const s = step > 0 ? step : 2.5
-      const free = Math.max(s, Math.round(Math.round((workingWeight * pct) / s) * s * 100) / 100)
+      const plates = (workingWeight + base) * pct - base
+      const free = Math.max(s, Math.round(Math.round(plates / s) * s * 100) / 100)
       // Gerät mit Stufen: nächstliegende echte Stufe (nie über dem Arbeitsgewicht)
       const options = stack?.filter((w) => w < workingWeight)
-      weight = options && options.length > 1 ? options.reduce((best, w) => (Math.abs(w - free) < Math.abs(best - free) ? w : best)) : free
+      weight = options && options.length > 0 ? options.reduce((best, w) => (Math.abs(w - free) < Math.abs(best - free) ? w : best)) : free
     }
     return { weight, reps: reps[Math.min(i, reps.length - 1)]! }
   })

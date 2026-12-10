@@ -208,3 +208,47 @@ describe('Eigene Übungen', () => {
     expect(ov[0]!.last.reps).toBe(8)
   })
 })
+
+describe('Plan-Vorgaben für spontane Übungen', () => {
+  it('nimmt die Vorgaben aus dem aktiven Plan, nicht aus einem beliebigen anderen', async () => {
+    const { addDay, addExerciseToDay, createPlan, setActivePlan } = await import('./plans')
+    const { knownPlanExercise } = await import('./workouts')
+    const db = await freshDb()
+    const lat = await byKey(db, 'lat_pulldown')
+    const plans = []
+    for (const [name, repMax] of [['A', 10], ['B', 15], ['C', 20]] as const) {
+      const plan = await createPlan(name, db)
+      const day = await addDay(plan.id, 'T', db)
+      const pe = await addExerciseToDay(day.id, lat, db)
+      await db.planExercises.update(pe.id, { repMax })
+      plans.push(plan)
+    }
+    await setActivePlan(plans[1]!.id, db)
+    expect((await knownPlanExercise(lat.id, db))?.repMax).toBe(15)
+    // ohne aktiven Plan mit der Übung: zuletzt geänderter Plan, archivierte zählen nicht
+    await setActivePlan(plans[0]!.id, db)
+    await db.planExercises.where('exerciseId').equals(lat.id).filter((pe) => pe.repMax === 10).delete()
+    await db.plans.update(plans[1]!.id, { updatedAt: 1 })
+    await db.plans.update(plans[2]!.id, { updatedAt: 2 })
+    expect((await knownPlanExercise(lat.id, db))?.repMax).toBe(20)
+    await db.plans.update(plans[2]!.id, { archivedAt: Date.now() })
+    expect((await knownPlanExercise(lat.id, db))?.repMax).toBe(15)
+  })
+})
+
+describe('Historie: Training nur mit Aufwärmsätzen', () => {
+  it('verdrängt nicht das letzte echte Training', async () => {
+    const { exerciseHistory } = await import('./workouts')
+    const { db, day } = await setup()
+    await doFirstExercise(db, day.id, [8, 8, 8], 45)
+    // Training, in dem bei dieser Übung nur ein Aufwärmsatz erledigt wurde
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    await db.workoutSets.add({ id: 'warm', workoutExerciseId: we!.id, orderIndex: -1, setType: 'warmup', actualWeight: 20, actualReps: 10, completedAt: Date.now() })
+    await completeSet('warm', { weight: 20, reps: 10 }, db)
+    await finishWorkout(w.id, db)
+    const sessions = await exerciseHistory(we!.exerciseId, db, { limit: 1 })
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0]!.sets[0]!.weight).toBe(45)
+  })
+})

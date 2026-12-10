@@ -52,6 +52,7 @@ export function ImportPage() {
 
   useEffect(() => {
     if (incoming) void analyse(incoming)
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- nur neu analysieren, wenn ein neuer Inhalt ankommt
   }, [incoming])
 
   const onFile = async (file: File | undefined) => {

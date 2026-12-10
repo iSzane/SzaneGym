@@ -134,3 +134,15 @@ describe('Vorschlag', () => {
     expect(e1rm(100, 10)).toBeCloseTo(133.33, 1)
   })
 })
+
+describe('RIR und Ziel-RIR', () => {
+  it('Doppelschritt nur, wenn ALLE Sätze RIR haben und ≥ Ziel-RIR + 3 liegen', () => {
+    const withRir = (...r: (number | undefined)[]) => r.map((rir) => ({ weight: 80, reps: 12, rir }))
+    expect(suggestNext(withRir(4, 4, 4), [], p({ targetRir: 1 })).weight).toBe(85)
+    expect(suggestNext(withRir(4, undefined, undefined), [], p({ targetRir: 1 })).weight).toBe(82.5)
+    expect(suggestNext(withRir(4, 4, 2), [], p({ targetRir: 1 })).weight).toBe(82.5)
+    // Ziel-RIR 2 → erst ab RIR 5 doppelt
+    expect(suggestNext(withRir(4, 4, 4), [], p({ targetRir: 2 })).weight).toBe(82.5)
+    expect(suggestNext(withRir(5, 5, 5), [], p({ targetRir: 2 })).weight).toBe(85)
+  })
+})

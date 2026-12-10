@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Oxlint statt ESLint: typescript-eslint unterstützt TypeScript 7 (noch) nicht.
+  // Ziel: 0 Fehler und 0 Warnungen – neue Befunde fallen so sofort auf (npm run lint, auch im Deploy).
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
+  "env": { "browser": true, "es2024": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/react-in-jsx-scope": "off",
+    "no-unused-vars": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-console": ["warn", { "allow": ["error", "warn"] }],
+
+    // Regeln für den React Compiler – den nutzt die App nicht; die Muster (Entwurf bei Wertänderung zurücksetzen,
+    // Uhrzeit beim Rendern, Ref als Zwischenspeicher der Eingabe) sind hier bewusst so gebaut.
+    "react/purity": "off",
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "react/immutability": "off",
+
+    // Reine Stilfragen ohne Fehlerrisiko in diesem Projekt
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "import/no-unassigned-import": "off",
+    "import/no-named-as-default": "off",
+    "no-underscore-dangle": "off"
+  },
+  "ignorePatterns": ["dist/**", "android/**", "node_modules/**", "public/**"]
+}

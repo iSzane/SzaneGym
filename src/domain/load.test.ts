@@ -100,3 +100,14 @@ describe('Anzeige', () => {
     expect(formatLastSets(sets(0, 45, 40), 'kg', 'time')).toBe('45 · 40 s')
   })
 })
+
+describe('Aufwärmen mit Eigengewicht des Geräts', () => {
+  it('Prozente beziehen sich auf die bewegte Last inkl. Schlitten', () => {
+    // Beinpresse: 100 kg aufgelegt + 53 kg Schlitten = 153 kg; 50 % = 76,5 kg → 23,5 kg Scheiben → auf 20er-Schritte: 20
+    expect(warmupTargets(1, 100, 'weight', 20, undefined, 53)[0]!.weight).toBe(20)
+    expect(warmupTargets(1, 100, 'weight', 20)[0]!.weight).toBe(60)
+  })
+  it('mit Gerät immer eine echte Stufe, auch wenn nur eine darunter liegt', () => {
+    expect(warmupTargets(1, 12.5, 'weight', 2.5, [5, 12.5, 20])[0]!.weight).toBe(5)
+  })
+})

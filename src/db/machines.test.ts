@@ -4,7 +4,7 @@ import { freshDb } from '@/test/testDb'
 import { addCatalogMachine, addCustomMachine, BUNDLED_CATALOG, deleteMachine, loadCatalog, parseCatalog, refreshCatalog, updateMachine } from './machines'
 import { addDay, addExerciseToDay, createPlan, getDayExercises, swapPlanExercise } from './plans'
 import { BUILTIN_EXERCISES } from './seed/exercises'
-import { completeSet, finishWorkout, getExerciseSets, planDaySuggestions, startWorkout } from './workouts'
+import { completeSet, finishWorkout, getExerciseSets, nextSuggestions, planDaySuggestions, startWorkout } from './workouts'
 import { workoutSummaries } from './stats'
 
 const ex = (key: string) => BUILTIN_EXERCISES.find((e) => e.key === key)!
@@ -154,7 +154,6 @@ describe('Empfehlungen ausschalten', () => {
 
   it('Einstellung gilt für Trainingsstart und Rückblick', async () => {
     const { setSetting } = await import('./settings')
-    const { startWorkout, nextSuggestions } = await import('./workouts')
     const db = await freshDb()
     const plan = await createPlan('P', db)
     const day = await addDay(plan.id, 'A', db)
@@ -254,5 +253,26 @@ describe('Plate-Loaded-Stufen 400 kg', () => {
     expect([get('hs_pl_iso_bench_press').weights?.length, get('hs_pl_iso_bench_press').weights?.[0]]).toEqual([40, 10])
     for (const k of ['hs_pl_iso_row', 'hs_pl_iso_low_row']) expect([get(k).weights?.length, get(k).weights?.[0], get(k).weights?.at(-1), get(k).certified]).toEqual([20, 20, 400, true])
     expect(get('multipresse').weights?.at(-1)).toBe(400)
+  })
+})
+
+describe('„Fürs nächste Mal“ mit Gerät', () => {
+  it('zeigt dieselbe Gerätestufe wie der nächste Trainingsstart', async () => {
+    const db = await freshDb()
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'T', db)
+    await addExerciseToDay(day.id, (await db.exercises.where('key').equals('lat_pulldown').first())!, db)
+    const [pe] = await getDayExercises(day.id, db)
+    const m = await addCustomMachine('Latzug', 'selectorized', db)
+    await updateMachine(m.id, { weights: [50, 60, 70, 80] }, db)
+    await db.planExercises.update(pe!.id, { machineId: m.id, sets: 2, repMin: 8, repMax: 12 })
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
+    for (const s of (await getExerciseSets(we!.id, db)).filter((x) => x.setType === 'working')) await completeSet(s.id, { weight: 60, reps: 12 }, db)
+    await finishWorkout(w.id, db)
+    const [next] = await nextSuggestions(w.id, db)
+    const [planned] = await planDaySuggestions(day.id, db)
+    expect(next!.suggestion.weight).toBe(70)
+    expect(planned!.suggestion.weight).toBe(70)
   })
 })

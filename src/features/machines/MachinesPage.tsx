@@ -48,6 +48,7 @@ export function MachinesPage() {
   const added = new Set((mine ?? []).map((m) => m.catalogKey))
   const mineShown = (mine ?? []).filter((m) => match(`${m.name} ${m.brand} ${m.series ?? ''}`))
   const catalogShown = useMemo(
+    // oxlint-disable-next-line react/memo-dependencies -- match() hängt nur von q ab
     () => catalog.machines.filter((c) => !added.has(c.key) && match(`${c.name} ${c.brand} ${c.series ?? ''}`)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [catalog, mine, q],

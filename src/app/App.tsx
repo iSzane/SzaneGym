@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AppLayout } from './AppLayout'
 import { TrainingPage } from '@/features/training/TrainingPage'
@@ -20,8 +20,8 @@ import { WorkoutPage } from '@/features/workout/WorkoutPage'
 import { WorkoutExercisePickerPage } from '@/features/exercises/WorkoutExercisePickerPage'
 import { WorkoutDetailPage } from '@/features/workout/WorkoutDetailPage'
 
-const router = createBrowserRouter(
-  [
+/** Alle Seiten – auch von den Oberflächentests genutzt (dort mit einem Router im Speicher) */
+export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
     children: [
@@ -47,7 +47,10 @@ const router = createBrowserRouter(
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-  ],
+]
+
+const router = createBrowserRouter(
+  routes,
   // Bei GitHub Pages liegt die App unter /<repo>/ (Vite setzt BASE_URL)
   { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' },
 )

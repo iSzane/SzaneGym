@@ -30,6 +30,7 @@ export function AppLayout() {
   // (Block statt Ausdruck: scrollTo() liefert in neuen Browsern ein Promise – das darf ein Effect nicht zurückgeben)
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- bei jedem Seitenwechsel nach oben scrollen
   }, [pathname])
 
   return (

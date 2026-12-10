@@ -59,6 +59,7 @@ export function TrainingPage() {
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null)
   useEffect(() => {
     setSelectedDayId(null)
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- anderer aktiver Plan → Tagesauswahl zurücksetzen
   }, [activePlanId])
   const dayId = selectedDayId ?? data?.next?.id ?? null
 
@@ -107,12 +108,12 @@ export function TrainingPage() {
          >
           {WEEKDAYS.map((d, i) => {
             const mark = overview?.week[i]
-            const today = i === todayIndex
+            const isToday = i === todayIndex
             return (
               <div key={d} className="flex w-10 flex-col items-center gap-1.5">
-                <span className={`text-[11px] font-semibold ${today ? 'text-text' : 'text-muted'}`}>{d}</span>
+                <span className={`text-[11px] font-semibold ${isToday ? 'text-text' : 'text-muted'}`}>{d}</span>
                 {(() => {
-                  const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold ${mark ? 'active:brightness-125' : 'bg-surface-2 text-accent'} ${today ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
+                  const cls = `flex size-[30px] items-center justify-center rounded-[10px] text-[10px] font-bold ${mark ? 'active:brightness-125' : 'bg-surface-2 text-accent'} ${isToday ? 'shadow-[inset_0_0_0_2px_var(--color-accent)]' : ''}`
                   return mark ? (
                     <Link to={`/history/${mark.workoutId}`} state={{ back: '/' }} onClick={(e) => e.stopPropagation()} className={cls} style={labelStyle(mark.color)} aria-label={`Einheit am ${d} öffnen`}>
                       {mark.label}

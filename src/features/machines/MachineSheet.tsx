@@ -160,10 +160,10 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
                 ['step', 'Schritt'],
                 ['max', 'Max.'],
               ] as const
-            ).map(([k, label]) => (
+            ).map(([k, title]) => (
               <div key={k} className="flex min-w-0 flex-1 flex-col rounded-xl bg-surface-2 px-2 py-1">
-                <span className="text-[9px] font-bold tracking-wider text-muted uppercase">{label}</span>
-                <NumberInput label={label} value={gen[k]} min={0.5} max={1000} decimal onChange={(v) => setGen({ ...gen, [k]: v })} className="h-7 text-base font-extrabold" />
+                <span className="text-[9px] font-bold tracking-wider text-muted uppercase">{title}</span>
+                <NumberInput label={title} value={gen[k]} min={0.5} max={1000} decimal onChange={(v) => setGen({ ...gen, [k]: v })} className="h-7 text-base font-extrabold" />
               </div>
             ))}
             <button

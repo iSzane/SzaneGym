@@ -31,9 +31,10 @@ export async function exerciseHistory(
       return w && (opts.before == null || w.startedAt < opts.before)
     })
     .sort((a, b) => byId.get(b.workoutId)!.startedAt - byId.get(a.workoutId)!.startedAt)
-    .slice(0, opts.limit ?? Infinity)
   const result: ExerciseSession[] = []
   for (const we of relevant) {
+    // Trainings ohne erledigten Arbeitssatz (z. B. nur Aufwärmsätze) zählen nicht – das Limit gilt erst danach
+    if (result.length >= (opts.limit ?? Infinity)) break
     const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).sortBy('orderIndex'))
       .filter((s) => s.completedAt && s.setType === 'working' && s.actualReps != null)
       .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir }))
@@ -202,7 +203,7 @@ async function buildWorkoutExercise(
     machineId: spec.machineId,
     baseWeight,
   }
-  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep, weightSteps).map((t, j) => ({
+  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep, weightSteps, baseWeight).map((t, j) => ({
     id: newId(),
     workoutExerciseId: weId,
     orderIndex: j,
@@ -232,9 +233,28 @@ async function buildWorkoutExercise(
   return { we, sets }
 }
 
+/**
+ * Planübung, deren Vorgaben für eine Übung gelten: zuerst aus dem aktiven Plan, sonst aus dem zuletzt
+ * geänderten Plan; archivierte und verwaiste Pläne zählen nicht.
+ */
+export async function knownPlanExercise(exerciseId: string, db: SzaneGymDB = defaultDb): Promise<PlanExercise | undefined> {
+  const pes = await db.planExercises.where('exerciseId').equals(exerciseId).toArray()
+  if (pes.length === 0) return undefined
+  const days = new Map((await db.planDays.bulkGet([...new Set(pes.map((pe) => pe.planDayId))])).filter((d) => !!d).map((d) => [d!.id, d!]))
+  const plans = new Map((await db.plans.bulkGet([...new Set([...days.values()].map((d) => d.planId))])).filter((p) => !!p && !p.archivedAt).map((p) => [p!.id, p!]))
+  const { activePlanId } = await getSettings(db)
+  const rank = (pe: PlanExercise) => {
+    const plan = plans.get(days.get(pe.planDayId)?.planId ?? '')
+    if (!plan) return -Infinity
+    return plan.id === activePlanId ? Infinity : plan.updatedAt
+  }
+  const best = pes.reduce((a, b) => (rank(b) > rank(a) ? b : a))
+  return rank(best) === -Infinity ? undefined : best
+}
+
 /** Vorgaben für eine Übung, die spontan ins Training kommt: aus dem Plan, in dem sie zuletzt vorkam, sonst Standard. */
 async function specForExercise(exercise: Exercise, db: SzaneGymDB): Promise<ExerciseSpec> {
-  const known = await db.planExercises.where('exerciseId').equals(exercise.id).last()
+  const known = await knownPlanExercise(exercise.id, db)
   if (known) return known
   return defaultPlanExercise(exercise, db)
 }
@@ -289,7 +309,7 @@ export async function swapWorkoutExercise(workoutExerciseId: string, newExercise
   const workout = await db.workouts.get(we.workoutId)
   const base = await specForExercise(exercise, db)
   // Steht die neue Übung schon in einem Plan, gelten deren Vorgaben – nicht die der getauschten Übung
-  const known = await db.planExercises.where('exerciseId').equals(newExerciseId).last()
+  const known = await knownPlanExercise(newExerciseId, db)
   const spec: ExerciseSpec = known
     ? { ...known, supersetGroup: we.supersetGroup, notes: '' }
     : {
@@ -384,7 +404,7 @@ export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = d
   const first = sets.find((s) => s.setType === 'working')
   const we = await db.workoutExercises.get(workoutExerciseId)
   const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5, we?.weightSteps)
+  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
   await db.transaction('rw', db.workoutSets, async () => {
     await Promise.all(sets.map((s) => db.workoutSets.update(s.id, { orderIndex: s.orderIndex + 1 })))
     await db.workoutSets.add({
@@ -431,7 +451,7 @@ async function applyTargets(weId: string, weight: number | undefined, reps: numb
   if (warmups.some((s) => !s.completedAt)) {
     const we = await db.workoutExercises.get(weId)
     const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps)
+    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
     await Promise.all(warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight }))))
   }
   await Promise.all(
@@ -669,9 +689,13 @@ export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaul
     const pe = we.planExerciseId ? await db.planExercises.get(we.planExerciseId) : undefined
     const doneCount = sessions[0].sets.length
     const ctx = await loadContext(exs[i], sessions[0].workout.startedAt, db)
+    // Gleiche Stufen wie beim nächsten Trainingsstart: aktuelles Gerät der Planübung, sonst die Momentaufnahme
+    const weightSteps = (pe ? await machineWeights(pe.machineId, db) : undefined) ?? (we.weightSteps && we.weightSteps.length > 1 ? we.weightSteps : undefined)
     const suggestion = suggestNext(sessions[0].sets, sessions[1]?.sets ?? [], {
       ...paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
+      ...(pe ? { weightStep: pe.weightStep, repMin: pe.repMin, repMax: pe.repMax } : {}),
       ...kindParams(ctx),
+      weightSteps,
     })
     result.push({ workoutExerciseId: we.id, exerciseId: we.exerciseId, name: exs[i]?.name ?? '?', kind: ctx.kind, suggestion })
   }

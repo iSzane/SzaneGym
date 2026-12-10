@@ -24,7 +24,7 @@ const REPLACEMENTS: Record<string, string> = { '−': '-', '→': '->', '✏️'
 export function toWinAnsi(text: string): string {
   let out = ''
   // Emojis und Variantenselektoren (z. B. ✏️ 📝) haben in Helvetica kein Zeichen
-  for (const ch of text.replace(/[\u{1F000}-\u{1FAFF}☀-➿️]/gu, '')) {
+  for (const ch of text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]|\u{FE0F}/gu, '')) {
     const r = REPLACEMENTS[ch] ?? ch
     for (const c of r) {
       const code = c.codePointAt(0)!

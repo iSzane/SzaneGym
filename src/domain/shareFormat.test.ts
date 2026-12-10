@@ -14,7 +14,7 @@ import {
   planToReadableText,
   previewImport,
 } from './shareFormat'
-import { addDay, addExerciseToDay, createPlan, getDayExercises, getDays, updatePlanExercise } from '@/db/plans'
+import { addDay, addExerciseToDay, createPlan, getDayExercises, getDays, nextPlanDay, updatePlanExercise } from '@/db/plans'
 import { createCustomExercise } from '@/db/exercises'
 import { setSetting } from '@/db/settings'
 
@@ -161,5 +161,41 @@ describe('Import', () => {
     expect(() => parseImport(JSON.stringify({ format: 'other' }))).toThrow('kein SzaneGym-Plan')
     expect(() => parseImport(JSON.stringify({ ...file, version: 99 }))).toThrow('neueren App-Version')
     expect(() => parseImport(JSON.stringify({ ...file, exercises: [] }))).toThrow('Unbekannte Übung')
+  })
+})
+
+describe('Plan aktualisieren per Import', () => {
+  it('behält Tage, Tagesrotation und Gerätezuordnungen; entfernt überzählige Tage', async () => {
+    const { addCustomMachine } = await import('@/db/machines')
+    const { completeSet, finishWorkout, getExerciseSets, startWorkout } = await import('@/db/workouts')
+    const db = await freshDb()
+    const plan = await createPlan('P', db)
+    const a = await addDay(plan.id, 'A', db)
+    await addDay(plan.id, 'B', db)
+    await addDay(plan.id, 'C', db)
+    const lat = (await db.exercises.where('key').equals('lat_pulldown').first())!
+    await addExerciseToDay(a.id, lat, db)
+    const [pe] = await getDayExercises(a.id, db)
+    const m = await addCustomMachine('Latzug', 'selectorized', db)
+    await db.planExercises.update(pe!.id, { machineId: m.id })
+    const w = await startWorkout(a.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
+    const [s] = await getExerciseSets(we!.id, db)
+    await completeSet(s!.id, { weight: 50, reps: 10 }, db)
+    await finishWorkout(w.id, db)
+
+    // Absender hat Tag C gestrichen und Tag A umbenannt
+    const file = await exportPlan(plan.id, { includeWeights: false }, db)
+    file.plan.days = file.plan.days.slice(0, 2)
+    file.plan.days[0]!.name = 'A neu'
+    await importPlan(file, 'update', db)
+
+    const days = await getDays(plan.id, db)
+    expect(days.map((d) => [d.id, d.name])).toEqual([[a.id, 'A neu'], [days[1]!.id, 'B']])
+    expect((await nextPlanDay(plan.id, db))?.name).toBe('B')
+    const [after] = await getDayExercises(a.id, db)
+    expect(after!.id).toBe(pe!.id)
+    expect(after!.machineId).toBe(m.id)
+    expect(await db.planDays.count()).toBe(2)
   })
 })

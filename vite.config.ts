@@ -56,5 +56,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./src/test/setup.ts'],
+    // Oberflächentests (*.ui.test.tsx) laufen mit jsdom (Kopfzeile @vitest-environment) und brauchen mehr Zeit
+    testTimeout: 15_000,
+    alias: {
+      'virtual:pwa-register/react': fileURLToPath(new URL('./src/test/pwaRegisterStub.ts', import.meta.url)),
+    },
   },
 })

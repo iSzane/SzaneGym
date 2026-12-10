@@ -174,7 +174,7 @@ export function parseMarkdownPlan(input: string): MdPlan {
     .replace(/^﻿/, '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((l) => (/\t.*\t/.test(l.trim()) ? `| ${l.trim().split(/	+/).join(' | ')} |` : l))
+    .map((l) => (/\t.*\t/.test(l.trim()) ? `| ${l.trim().split(/\t+/).join(' | ')} |` : l))
   let titleLine: string | undefined
   interface Block {
     name: string

@@ -28,7 +28,7 @@ export function explainSuggestion(
     return [
       `Letztes Mal${at}: ${reps}. Damit haben ${r.atMax} von ${n} Sätzen das Maximum von ${r.repMax} ${noun} erreicht.`,
       `Die Regel – ${RULE} – ist erfüllt. Darum ist es Zeit für mehr Gewicht (${r.machine ? 'nächste Stufe des Geräts' : `+${stepText}`}${next != null && !time ? ` → ${formatLoad(kind, next, unit)}` : ''}).`,
-      ...(r.veryEasy ? ['Du warst mit RIR 4 oder mehr weit vom Muskelversagen entfernt – deshalb ist der Schritt doppelt so groß' + (r.machine ? ' (zwei Stufen des Geräts).' : '.')] : []),
+      ...(r.veryEasy ? ['Du hattest in allen Sätzen mindestens 3 Wiederholungen mehr Reserve als dein Ziel-RIR – deshalb ist der Schritt doppelt so groß' + (r.machine ? ' (zwei Stufen des Geräts).' : '.')] : []),
       'Das Wiederholungsziel ist niedriger als zuletzt, weil das neue Gewicht schwerer ist. Die App rechnet es aus deiner letzten Leistung (geschätztes 1RM) um.',
     ]
   }

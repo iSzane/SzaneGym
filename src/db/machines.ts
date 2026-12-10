@@ -25,8 +25,11 @@ export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 const catalogSchema = z.object({ version: z.number(), machines: z.array(catalogEntrySchema) })
 export type MachineCatalog = z.infer<typeof catalogSchema>
 
-/** Der Katalog liegt im öffentlichen Repository – so lässt er sich ohne neue App-Version aktualisieren */
-export const CATALOG_URL = 'https://raw.githubusercontent.com/iSzane/SzaneGym/main/src/db/seed/machines.json'
+/**
+ * Online-Katalog = die zuletzt ausgerollte Fassung (GitHub Pages, per Versions-Tag veröffentlicht).
+ * Bewusst nicht der main-Branch: Änderungen erreichen das iPhone erst nach dem Ausrollen.
+ */
+export const CATALOG_URL = 'https://iszane.github.io/SzaneGym/machines.json'
 const CACHE_KEY = 'szanegym.machineCatalog'
 
 export function parseCatalog(json: unknown): MachineCatalog | null {

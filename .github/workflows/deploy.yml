@@ -28,12 +28,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
       # GitHub Pages kennt keine Rewrites: unbekannte Pfade bekommen die App (SPA-Fallback)
       - run: cp dist/index.html dist/404.html
+      # Gerätekatalog zum Online-Aktualisieren in der App (CATALOG_URL) – nur ausgerollte Fassungen
+      - run: cp src/db/seed/machines.json dist/machines.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

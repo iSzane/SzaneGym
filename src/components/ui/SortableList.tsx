@@ -37,6 +37,7 @@ export function SortableList<T extends { id: string }>({ items, onReorder, rende
   const [pending, setPending] = useState<string[] | null>(null)
   useEffect(() => {
     setPending(null)
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- neue Einträge aus der Datenbank → optimistische Reihenfolge verwerfen
   }, [items])
   const byId = new Map(items.map((i) => [i.id, i]))
   const shown = pending ? pending.map((id) => byId.get(id)).filter((i): i is T => !!i) : items

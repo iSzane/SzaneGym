@@ -8,7 +8,7 @@ import type { SzaneGymDB } from '@/db/db'
 import { db as defaultDb } from '@/db/db'
 import { getDayExercises, getDays, uniquePlanName } from '@/db/plans'
 import { getSettings, setSetting } from '@/db/settings'
-import { EQUIPMENT, MUSCLES, type Exercise, type Plan, type PlanExercise } from '@/db/types'
+import { EQUIPMENT, MUSCLES, type Exercise, type Plan, type PlanDay, type PlanExercise } from '@/db/types'
 import { newId } from '@/lib/id'
 import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
 
@@ -292,11 +292,19 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
     const existing = await db.plans.get(file.plan.id)
     const author = file.author.trim()
     let plan: Plan
+    // Beim Aktualisieren: bisherige Tage (nach Reihenfolge) und Planübungen werden weiterverwendet,
+    // damit Tagesrotation, „zuletzt gemacht“, Verlauf-Verknüpfungen und Gerätezuordnungen erhalten bleiben
+    let oldDays: PlanDay[] = []
+    const oldPes = new Map<string, PlanExercise[]>()
 
     if (existing && mode === 'update') {
-      const dayIds = (await db.planDays.where('planId').equals(existing.id).primaryKeys()) as string[]
+      oldDays = (await db.planDays.where('planId').equals(existing.id).toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+      const dayIds = oldDays.map((d) => d.id)
+      for (const pe of await db.planExercises.where('planDayId').anyOf(dayIds).toArray()) {
+        oldPes.set(pe.planDayId, [...(oldPes.get(pe.planDayId) ?? []), pe])
+      }
       await db.planExercises.where('planDayId').anyOf(dayIds).delete()
-      await db.planDays.bulkDelete(dayIds)
+      await db.planDays.bulkDelete(dayIds.slice(file.plan.days.length))
       plan = {
         ...existing,
         name: await uniquePlanName(file.plan.name, db, existing.id),
@@ -325,10 +333,19 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
 
     // 3. Tage + Übungen
     for (const [dayIndex, day] of file.plan.days.entries()) {
-      const dayId = newId()
-      await db.planDays.add({ id: dayId, planId: plan.id, name: day.name, shortLabel: day.shortLabel || undefined, labelColor: day.labelColor, orderIndex: dayIndex })
-      const rows: PlanExercise[] = day.exercises.map((e, i) => ({
-        id: newId(),
+      const dayId = oldDays[dayIndex]?.id ?? newId()
+      await db.planDays.put({ id: dayId, planId: plan.id, name: day.name, shortLabel: day.shortLabel || undefined, labelColor: day.labelColor, orderIndex: dayIndex })
+      // Gleiche Übung am gleichen Tag → gleiche Planübung (ID + Gerät) wie bisher
+      const unused = [...(oldPes.get(dayId) ?? [])].sort((a, b) => a.orderIndex - b.orderIndex)
+      const takeOld = (exerciseId: string) => {
+        const i = unused.findIndex((pe) => pe.exerciseId === exerciseId)
+        return i >= 0 ? unused.splice(i, 1)[0] : undefined
+      }
+      const rows: PlanExercise[] = day.exercises.map((e, i) => {
+        const old = takeOld(idByKey.get(e.exerciseKey)!)
+        return {
+        id: old?.id ?? newId(),
+        ...(old?.machineId ? { machineId: old.machineId } : {}),
         planDayId: dayId,
         exerciseId: idByKey.get(e.exerciseKey)!,
         orderIndex: i,
@@ -344,7 +361,8 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
         notes: e.notes,
         ...(e.warmupSets ? { warmupSets: e.warmupSets } : {}),
         ...(e.setPlans?.length ? { setPlans: e.setPlans.slice(0, e.sets) } : {}),
-      }))
+        }
+      })
       await db.planExercises.bulkAdd(rows)
     }
     return plan

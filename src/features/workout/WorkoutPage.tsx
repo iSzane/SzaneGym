@@ -929,6 +929,14 @@ function ActiveSetRow({
   }, [])
 
   valuesRef.current = { weight: kind === 'time' ? undefined : weight, reps, rir }
+  // Gerät mit Stufen: +/− springt nur zwischen echten Stufen; am Ende des Stacks bleibt das Gewicht stehen
+  const realStack = stack && stack.length > 1 ? stack : undefined
+  const stackOr = (move: (w: number[], x: number) => number | undefined, edge: string, free: number): number => {
+    if (!realStack) return free
+    const next = move(realStack, weight)
+    if (next == null) toast(edge)
+    return next ?? weight
+  }
   const showButtons = inputMode !== 'keyboard'
   const btn = 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-border text-xl font-semibold active:bg-muted/40'
   return (
@@ -937,7 +945,7 @@ function ActiveSetRow({
         {kind !== 'time' && (
           <div className="flex flex-1 items-center justify-between rounded-xl bg-surface px-1 py-1" role="group" aria-label="Gewicht">
             {showButtons && (
-              <button className={btn} onClick={() => setWeight((stack && stepDown(stack, weight)) || displayToKg(round(display - step), unit))} aria-label="Gewicht verringern">
+              <button className={btn} onClick={() => setWeight(stackOr(stepDown, 'Niedrigste Stufe des Geräts', displayToKg(round(display - step), unit)))} aria-label="Gewicht verringern">
                 −
               </button>
             )}
@@ -966,7 +974,7 @@ function ActiveSetRow({
               )}
             </span>
             {showButtons && (
-              <button className={btn} onClick={() => setWeight((stack && stepUp(stack, weight)) || displayToKg(round(display + step), unit))} aria-label="Gewicht erhöhen">
+              <button className={btn} onClick={() => setWeight(stackOr(stepUp, 'Höchste Stufe des Geräts', displayToKg(round(display + step), unit)))} aria-label="Gewicht erhöhen">
                 +
               </button>
             )}
