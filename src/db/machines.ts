@@ -14,6 +14,11 @@ export const catalogEntrySchema = z.object({
   series: z.string().max(80).optional(),
   kind: z.enum(['selectorized', 'plate_loaded', 'other']).default('other'),
   exerciseKeys: z.array(z.string()).default([]),
+  /** Geprüfte Stufen (am Gerät abgelesen) */
+  certified: z.boolean().optional(),
+  weights: z.array(z.number()).max(200).optional(),
+  addOns: z.array(z.number()).max(4).optional(),
+  baseWeight: z.number().min(0).max(500).optional(),
 })
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 
@@ -64,7 +69,10 @@ export async function addCatalogMachine(entry: CatalogEntry, db: SzaneGymDB = de
     series: entry.series,
     kind: entry.kind,
     exerciseKeys: entry.exerciseKeys,
-    weights: [],
+    weights: entry.certified ? normalizeWeights(entry.weights ?? []) : [],
+    ...(entry.certified && entry.addOns?.length ? { addOns: entry.addOns } : {}),
+    ...(entry.baseWeight ? { baseWeight: entry.baseWeight } : {}),
+    ...(entry.certified ? { certified: true } : {}),
     updatedAt: Date.now(),
   }
   await db.machines.add(machine)
@@ -77,10 +85,12 @@ export async function addCustomMachine(name: string, kind: Machine['kind'] = 'ot
   return machine
 }
 
-export async function updateMachine(id: string, changes: Partial<Pick<Machine, 'name' | 'brand' | 'kind' | 'weights' | 'notes' | 'seatHeight' | 'exerciseKeys'>>, db: SzaneGymDB = defaultDb): Promise<void> {
+export async function updateMachine(id: string, changes: Partial<Pick<Machine, 'name' | 'brand' | 'kind' | 'weights' | 'addOns' | 'baseWeight' | 'notes' | 'seatHeight' | 'exerciseKeys'>>, db: SzaneGymDB = defaultDb): Promise<void> {
   const next = { ...changes, updatedAt: Date.now() }
   if (changes.weights) next.weights = normalizeWeights(changes.weights)
-  await db.machines.update(id, next)
+  // Geänderte Stufen sind nicht mehr „geprüft“
+  if (changes.weights || changes.addOns) await db.machines.update(id, { ...next, certified: undefined })
+  else await db.machines.update(id, next)
 }
 
 /** Löscht das Gerät; Planübungen verlieren nur die Verknüpfung (Gewichte im Verlauf bleiben unberührt). */
@@ -119,12 +129,12 @@ export async function importMachines(file: MachinesFile, db: SzaneGymDB = defaul
     for (const m of file.machines) {
       const match = existing.find((e) => (m.catalogKey && e.catalogKey === m.catalogKey) || e.name.trim().toLowerCase() === m.name.trim().toLowerCase())
       if (!match) {
-        const created: Machine = { id: newId(), catalogKey: m.catalogKey, name: m.name, brand: m.brand, series: m.series, kind: m.kind, exerciseKeys: m.exerciseKeys, weights: m.weights, updatedAt: Date.now() }
+        const created: Machine = { id: newId(), catalogKey: m.catalogKey, name: m.name, brand: m.brand, series: m.series, kind: m.kind, exerciseKeys: m.exerciseKeys, weights: m.weights, addOns: m.addOns, baseWeight: m.baseWeight, updatedAt: Date.now() }
         await db.machines.add(created)
         existing.push(created)
         result.added++
       } else if (match.weights.length === 0 && m.weights.length > 0) {
-        await db.machines.update(match.id, { weights: m.weights, updatedAt: Date.now() })
+        await db.machines.update(match.id, { weights: m.weights, ...(m.addOns ? { addOns: m.addOns } : {}), updatedAt: Date.now() })
         match.weights = m.weights
         result.filled++
       } else {

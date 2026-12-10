@@ -7,15 +7,10 @@ import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { removePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import type { PlanExercise, ProgressionTrigger, SetPlan } from '@/db/types'
+import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
 import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
 
-const TRIGGERS: [ProgressionTrigger, string, string][] = [
-  ['majority', 'Mehrheit', 'Mind. die Hälfte der Sätze (1 von 2, 2 von 3) erreicht das Wdh.-Maximum'],
-  ['all_sets', 'Alle', 'Jeder Satz erreicht das Wdh.-Maximum'],
-  ['first_set', 'Erster', 'Der erste Satz erreicht das Wdh.-Maximum'],
-]
 const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
 
 /** Einstellungen einer Übung im Plan – Änderungen werden sofort gespeichert. */
@@ -239,18 +234,10 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
 
       {!time && (
       <Section title="Gewichtserhöhung vorschlagen, wenn …">
-        <div className="mb-2 flex rounded-xl bg-surface-2 p-1">
-          {TRIGGERS.map(([v, label]) => (
-            <button
-              key={v}
-              onClick={() => set({ progressionTrigger: v })}
-              className={`h-10 flex-1 rounded-lg text-sm font-medium ${pe.progressionTrigger === v ? 'bg-accent text-bg' : 'text-muted'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted">{TRIGGERS.find(([v]) => v === pe.progressionTrigger)?.[2]}</p>
+        <p className="text-xs text-muted">
+          … alle {pe.sets} Arbeitssätze das Wdh.-Maximum ({pe.repMax}) erreichen. Fehlt ein Satz oder musstest du das Gewicht in einem Satz senken, bleibt es beim
+          gleichen Gewicht – so wird ein neues Gewicht erst eingearbeitet.
+        </p>
       </Section>
       )}
 

@@ -139,7 +139,7 @@ describe('Vergangene Trainings bearbeiten', () => {
 describe('Fürs nächste Mal', () => {
   it('liefert Vorschläge nur für das jüngste Training der Übung', async () => {
     const { db, day } = await setup()
-    const a = await doFirstExercise(db, day.id, [8, 8, 6])
+    const a = await doFirstExercise(db, day.id, [8, 8, 8])
     let sug = await nextSuggestions(a.workout.id, db)
     expect(sug).toHaveLength(1)
     expect(sug[0]!.suggestion.type).toBe('weight_up')

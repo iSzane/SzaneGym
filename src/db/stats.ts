@@ -68,7 +68,7 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
       const kind = loadKind(exercises.get(we.exerciseId))
       setCount += done.length
       // Volumen = bewegte Last × Wdh. (Körpergewicht inkl. Körpergewicht, Halteübungen zählen nicht)
-      for (const s of done) if (s.setType !== 'warmup') volume += effectiveLoad(kind, s.actualWeight, bw) * (kind === 'time' ? 0 : (s.actualReps ?? 0))
+      for (const s of done) if (s.setType !== 'warmup') volume += (effectiveLoad(kind, s.actualWeight, bw) + (kind === 'time' ? 0 : (we.baseWeight ?? 0))) * (kind === 'time' ? 0 : (s.actualReps ?? 0))
       if (done.some((s) => recordSetIds.has(s.id) && !firstRecordIds.has(s.id))) recordCount++
       const best = bestScore(done, scoreMetric(kind, hasBw), kind, bw)
       const prev = lastBest.get(we.exerciseId)

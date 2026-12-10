@@ -64,7 +64,7 @@ describe('Aufwärmsätze', () => {
 
 describe('Progression mit Körpergewicht und Zeit', () => {
   it('Unterstützte Klimmzüge: Maximum erreicht → weniger Unterstützung', () => {
-    const s = suggestNext(sets(-20, 10, 10, 8), [], p({ loadOffset: 80 }))
+    const s = suggestNext(sets(-20, 10, 10, 10), [], p({ loadOffset: 80 }))
     expect(s.type).toBe('weight_up')
     expect(s.weight).toBe(-17.5)
     expect(s.targetReps.every((r) => r >= 6 && r <= 10)).toBe(true)

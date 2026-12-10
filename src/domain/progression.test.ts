@@ -12,18 +12,26 @@ const p = (over: Partial<ProgressionParams> = {}): ProgressionParams => ({
 })
 const sets = (w: number, ...reps: number[]) => reps.map((r) => ({ weight: w, reps: r }))
 
-describe('Auslöser', () => {
-  it('Mehrheit: 2 von 3 bzw. 1 von 2', () => {
-    expect(triggerMet([12, 12, 9], p())).toBe(true)
-    expect(triggerMet([12, 11, 9], p())).toBe(false)
-    expect(triggerMet([10, 8], p({ repMin: 6, repMax: 10 }))).toBe(true)
+describe('Auslöser: alle geplanten Sätze am Maximum', () => {
+  it('jeder Satz muss das Maximum erreichen – auch bei 2 Sätzen (2 von 2)', () => {
+    expect(triggerMet([12, 12, 12], p())).toBe(true)
+    expect(triggerMet([12, 12, 11], p())).toBe(false)
+    expect(triggerMet([10, 10], p({ sets: 2, repMax: 10 }))).toBe(true)
+    expect(triggerMet([10, 8], p({ sets: 2, repMax: 10 }))).toBe(false)
   })
-  it('Mehrheit verlangt übrige Sätze ≥ min', () => {
-    expect(triggerMet([12, 12, 7], p())).toBe(false)
+  it('alte Einstellungen „Mehrheit“/„Erster“ machen es nicht leichter', () => {
+    expect(triggerMet([12, 12, 9], p({ trigger: 'majority' }))).toBe(false)
+    expect(triggerMet([12, 8, 6], p({ trigger: 'first_set' }))).toBe(false)
   })
-  it('Alle / Erster', () => {
-    expect(triggerMet([12, 12, 11], p({ trigger: 'all_sets' }))).toBe(false)
-    expect(triggerMet([12, 8, 6], p({ trigger: 'first_set' }))).toBe(true)
+  it('fehlende Sätze zählen als nicht geschafft', () => {
+    expect(triggerMet([12], p())).toBe(false)
+    expect(triggerMet([12, 12], p())).toBe(false)
+    expect(suggestNext(sets(100, 12), [], p()).type).toBe('reps_up')
+  })
+  it('ein Satz mit gesenktem Gewicht verhindert die Steigerung', () => {
+    const s = suggestNext([...sets(100, 12, 12), ...sets(90, 12)], [], p())
+    expect(s.type).not.toBe('weight_up')
+    expect(s.weight).toBe(100)
   })
 })
 
@@ -36,16 +44,17 @@ describe('Vorschlag', () => {
   })
 
   it('Beispiel KONZEPT 4.3 – Woche 2: Gewicht ↑ mit e1RM-Zielen', () => {
-    const s = suggestNext(sets(80, 12, 12, 9), [], p())
+    const s = suggestNext(sets(80, 12, 12, 12), [], p())
     expect(s.type).toBe('weight_up')
     expect(s.weight).toBe(82.5)
     expect(s.previousWeight).toBe(80)
-    expect(s.targetReps).toEqual([10, 10, 8])
+    expect(s.targetReps).toEqual([10, 10, 10])
+    expect(suggestNext(sets(80, 12, 12, 9), [], p()).type).toBe('reps_up')
   })
 
-  it('2 Sätze 6–10: 100 × 10, 8 → 102,5 kg', () => {
-    const s = suggestNext(sets(100, 10, 8), [], p({ sets: 2, repMin: 6, repMax: 10 }))
-    expect(s.weight).toBe(102.5)
+  it('2 Sätze 6–10: erst 100 × 10, 10 → 102,5 kg (10, 8 reicht nicht)', () => {
+    expect(suggestNext(sets(100, 10, 8), [], p({ sets: 2, repMin: 6, repMax: 10 })).weight).toBe(100)
+    expect(suggestNext(sets(100, 10, 10), [], p({ sets: 2, repMin: 6, repMax: 10 })).weight).toBe(102.5)
   })
 
   it('sehr leichte Sätze (RIR 4) → doppelter Schritt', () => {
@@ -67,7 +76,34 @@ describe('Vorschlag', () => {
   it('zweimal unter min → Gewicht ↓', () => {
     const s = suggestNext(sets(80, 7, 6, 6), sets(80, 8, 7, 6), p())
     expect(s.type).toBe('weight_down')
-    expect(s.weight).toBe(76)
+    expect(s.weight).toBe(75) // 80 − 5 % = 76 → auf ganze 2,5er-Schritte: 75
+  })
+
+  it('Absenken landet immer auf einstellbaren Gewichten (≈ 5 %, mind. ein Schritt)', () => {
+    const down = (w: number, step = 2.5) => suggestNext(sets(w, 6, 5, 5), sets(w, 7, 6, 5), p({ weightStep: step })).weight
+    expect(down(102.5)).toBe(95)
+    expect(down(85)).toBe(80)
+    expect(down(20)).toBe(17.5)
+    expect(down(50, 4)).toBe(46)
+    expect(down(140, 20)).toBe(120)
+  })
+
+  it('Gerät: Absenken auch von der höchsten Stufe, um ≈ 5 % statt nur einer Zwischenstufe', () => {
+    const lat = [5, 12.5, 20, 27.5, 35, 42.5, 50, 60, 70, 80, 90, 100, 110, 120, 130]
+    const top = suggestNext(sets(130, 6, 5, 5), sets(130, 7, 6, 5), p({ weightSteps: lat }))
+    expect(top.type).toBe('weight_down')
+    expect(top.weight).toBe(120)
+    const fine = [65, 67.5, 70, 72, 74.5, 77]
+    expect(suggestNext(sets(77, 6, 5, 5), sets(77, 7, 6, 5), p({ weightSteps: fine })).weight).toBe(72)
+    // tiefer als die unterste Stufe geht nicht
+    expect(suggestNext(sets(5, 6, 5, 5), sets(5, 7, 6, 5), p({ weightSteps: lat })).type).toBe('hold')
+  })
+
+  it('Startgewicht wird auf die nächste Gerätestufe gesetzt', () => {
+    const lat = [5, 12.5, 20, 27.5, 35, 42.5, 50]
+    expect(suggestNext([], [], p({ startWeight: 37.5, weightSteps: lat })).weight).toBe(35)
+    expect(suggestNext([], [], p({ startWeight: 38, weightSteps: lat })).weight).toBe(35)
+    expect(suggestNext([], [], p({ startWeight: 40, weightSteps: lat })).weight).toBe(42.5)
   })
 
   it('einmal unter min → halten', () => {

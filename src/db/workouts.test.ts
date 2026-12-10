@@ -65,7 +65,7 @@ describe('Training', () => {
 
   it('schlägt nach Erreichen des Maximums eine Gewichtserhöhung vor', async () => {
     const { db, day, pe } = await setup()
-    await doWorkout(db, day.id, [8, 8, 6])
+    await doWorkout(db, day.id, [8, 8, 8])
     const [first] = await planDaySuggestions(day.id, db)
     expect(first!.pe.id).toBe(pe.id)
     expect(first!.suggestion.type).toBe('weight_up')
@@ -98,13 +98,13 @@ describe('Training', () => {
 
   it('Vorschlag verwerfen und wieder übernehmen', async () => {
     const { db, day } = await setup()
-    await doWorkout(db, day.id, [8, 8, 6])
+    await doWorkout(db, day.id, [8, 8, 8])
     const w = await startWorkout(day.id, db)
     const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
     expect(we!.suggestionType).toBe('weight_up')
     await dismissSuggestion(we!.id, db)
     let sets = await getExerciseSets(we!.id, db)
-    expect(sets.map((s) => [s.targetWeight, s.targetReps])).toEqual([[45, 9], [45, 9], [45, 7]])
+    expect(sets.map((s) => [s.targetWeight, s.targetReps])).toEqual([[45, 9], [45, 9], [45, 9]])
     await acceptSuggestion(we!.id, db)
     sets = await getExerciseSets(we!.id, db)
     expect(sets.every((s) => s.targetWeight === 47.5)).toBe(true)

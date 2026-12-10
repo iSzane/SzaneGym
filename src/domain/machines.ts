@@ -37,6 +37,11 @@ export function stepDown(weights: number[], weight: number): number | undefined 
   return below.length ? below[below.length - 1] : undefined
 }
 
+/** Nächstliegende Stufe (bei Gleichstand die leichtere) */
+export function nearestStep(weights: number[], weight: number): number {
+  return weights.reduce((best, w) => (Math.abs(w - weight) < Math.abs(best - weight) - 1e-9 ? w : best), weights[0]!)
+}
+
 /** Größter Abstand zwischen zwei Stufen – als grober Gewichtsschritt für Anzeigen */
 export function typicalStep(weights: number[]): number | undefined {
   if (weights.length < 2) return undefined
@@ -46,4 +51,23 @@ export function typicalStep(weights: number[]): number | undefined {
     counts.set(d, (counts.get(d) ?? 0) + 1)
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0]
+}
+
+/** „2,5“ bzw. „2,5 2,5“ → Zusatzgewichte (Duplikate erlaubt, höchstens 4 Stifte) */
+export function parseAddOns(text: string): number[] {
+  return text
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .split(/[\s,;]+/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 50)
+    .map(round)
+    .slice(0, 4)
+}
+
+/** Alle einstellbaren Gewichte: Platten plus jede Summe der Zusatzgewichte (2,5 + 2,5 → +0 / +2,5 / +5) */
+export function effectiveWeights(weights: number[], addOns: number[] | undefined): number[] {
+  if (!addOns?.length) return weights
+  let sums = [0]
+  for (const a of addOns) sums = [...sums, ...sums.map((s) => round(s + a))]
+  return normalizeWeights(weights.flatMap((w) => sums.map((s) => w + s)))
 }

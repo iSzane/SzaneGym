@@ -130,6 +130,8 @@ export interface ProgressionInput {
   repMin: number
   repMax: number
   trigger: ProgressionTrigger
+  /** Geplante Arbeitssätze – fehlen welche, gibt es noch kein Gewicht obendrauf */
+  sets?: number
 }
 
 export interface ProgressionTip {
@@ -143,11 +145,6 @@ export interface ProgressionTip {
   explanation: string[]
 }
 
-const TRIGGER_TEXT: Record<ProgressionTrigger, string> = {
-  majority: 'in mindestens der Hälfte der Sätze',
-  all_sets: 'in allen Sätzen',
-  first_set: 'im ersten Satz',
-}
 
 /**
  * Pro Übung nach den Einstellungen dieser Übung im Plan (Wiederholungsbereich + Steigerungsregel):
@@ -160,7 +157,7 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
     const avg = it.lastReps.reduce((a, b) => a + b, 0) / it.lastReps.length
     const avgText = fmt(avg)
     const range = it.repMin === it.repMax ? `${it.repMax}` : `${it.repMin}–${it.repMax}`
-    if (!triggerMet(it.lastReps, it)) {
+    if (!triggerMet(it.lastReps, { repMax: it.repMax, sets: it.sets })) {
       tips.push({
         exerciseId: it.exerciseId,
         name: it.name,
@@ -170,7 +167,7 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
         headline: `Mehr Wiederholungen · zuletzt Ø ${avgText} Wdh.`,
         explanation: [
           `Beim letzten Training hast du bei ${it.name} im Schnitt ${avgText} Wiederholungen pro Satz geschafft. Für diese Übung ist ${range} Wdh. geplant.`,
-          `Bleib beim gleichen Gewicht und versuche in jedem Satz eine Wiederholung mehr. Sobald du ${TRIGGER_TEXT[it.trigger]} ${it.repMax} Wiederholungen schaffst, ist das Gewicht dran.`,
+          `Bleib beim gleichen Gewicht und versuche in jedem Satz eine Wiederholung mehr. Sobald du in allen Sätzen ${it.repMax} Wiederholungen schaffst, ist das Gewicht dran.`,
         ],
       })
     } else {
@@ -182,7 +179,7 @@ export function recommendProgression(items: ProgressionInput[]): ProgressionTip[
         avgReps: avg,
         headline: `Mehr Gewicht · zuletzt Ø ${avgText} Wdh.`,
         explanation: [
-          `Beim letzten Training hast du bei ${it.name} ${TRIGGER_TEXT[it.trigger]} ${it.repMax} Wiederholungen geschafft – das obere Ende deines Ziels (${range} Wdh.).`,
+          `Beim letzten Training hast du bei ${it.name} in allen Sätzen ${it.repMax} Wiederholungen geschafft – das obere Ende deines Ziels (${range} Wdh.).`,
           `Erhöhe das Gewicht beim nächsten Mal um etwa ${fmt(it.weightStep)} kg. Die Wiederholungen sinken dann zunächst wieder, die du Training für Training zurück auf ${it.repMax} baust.`,
         ],
       })

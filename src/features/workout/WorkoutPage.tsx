@@ -187,7 +187,7 @@ export function WorkoutPage() {
         ? 0
         : r.sets
             .filter((s) => s.completedAt && s.setType !== 'warmup')
-            .reduce((b, s) => b + effectiveLoad(r.kind, s.actualWeight, bodyweight) * (s.actualReps ?? 0), 0)),
+            .reduce((b, s) => b + (effectiveLoad(r.kind, s.actualWeight, bodyweight) + (r.we.baseWeight ?? 0)) * (s.actualReps ?? 0), 0)),
     0,
   )
   const openSets = rows.reduce((a, r) => a + r.sets.filter((s) => !s.completedAt).length, 0)

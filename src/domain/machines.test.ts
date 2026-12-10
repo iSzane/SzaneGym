@@ -61,3 +61,19 @@ describe('Progression mit Gerät', () => {
     expect(suggestNext(done(50, 12), [], { ...p, weightSteps: undefined })).toMatchObject({ weight: 52.5 })
   })
 })
+
+import { effectiveWeights, parseAddOns } from './machines'
+
+describe('Zusatzgewichte', () => {
+  it('parst Stifte und lässt Duplikate zu', () => {
+    expect(parseAddOns('2,5, 2,5')).toEqual([2.5, 2.5])
+    expect(parseAddOns('2.5 5')).toEqual([2.5, 5])
+    expect(parseAddOns('x')).toEqual([])
+  })
+
+  it('ergibt Zwischenstufen zwischen den Platten', () => {
+    expect(effectiveWeights([10, 15, 20], [2.5, 2.5])).toEqual([10, 12.5, 15, 17.5, 20, 22.5, 25])
+    expect(effectiveWeights([32, 39], [2.5, 2.5])).toEqual([32, 34.5, 37, 39, 41.5, 44])
+    expect(effectiveWeights([10, 20], undefined)).toEqual([10, 20])
+  })
+})

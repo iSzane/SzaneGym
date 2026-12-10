@@ -13,6 +13,8 @@ const entry = z.object({
   kind: z.enum(['selectorized', 'plate_loaded', 'other']).default('other'),
   exerciseKeys: z.array(z.string()).default([]),
   weights: z.array(z.number()).max(200).default([]),
+  addOns: z.array(z.number()).max(4).optional(),
+  baseWeight: z.number().min(0).max(500).optional(),
 })
 
 const fileSchema = z.object({ format: z.literal(MACHINES_FORMAT), version: z.literal(1), machines: z.array(entry).max(300) })
@@ -20,11 +22,11 @@ export type MachinesFile = z.infer<typeof fileSchema>
 
 export class MachinesFileError extends Error {}
 
-export function buildMachinesFile(machines: { catalogKey?: string; name: string; brand: string; series?: string; kind: 'selectorized' | 'plate_loaded' | 'other'; exerciseKeys: string[]; weights: number[] }[]): MachinesFile {
+export function buildMachinesFile(machines: { catalogKey?: string; name: string; brand: string; series?: string; kind: 'selectorized' | 'plate_loaded' | 'other'; exerciseKeys: string[]; weights: number[]; addOns?: number[]; baseWeight?: number }[]): MachinesFile {
   return {
     format: MACHINES_FORMAT,
     version: 1,
-    machines: machines.map(({ catalogKey, name, brand, series, kind, exerciseKeys, weights }) => ({ catalogKey, name, brand, series, kind, exerciseKeys, weights })),
+    machines: machines.map(({ catalogKey, name, brand, series, kind, exerciseKeys, weights, addOns, baseWeight }) => ({ catalogKey, name, brand, series, kind, exerciseKeys, weights, addOns, baseWeight })),
   }
 }
 

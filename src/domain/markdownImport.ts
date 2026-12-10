@@ -411,7 +411,7 @@ export function buildPlanFile(plan: MdPlan, planName: string, resolve: (rawName:
         targetRir: clamp(md.rir ?? 1, 0, 10),
         restSeconds: clamp(md.restSeconds ?? (category === 'compound' ? defaults.restCompoundSeconds : defaults.restIsolationSeconds), 0, 1800),
         weightStep,
-        progressionTrigger: 'majority',
+        progressionTrigger: 'all_sets',
         weight: md.weight != null && !time ? clamp(md.weight * 4, -1200, 8000) / 4 : null,
         warmupSets: 0,
         supersetGroup: null,

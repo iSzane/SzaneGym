@@ -20,7 +20,7 @@ export async function defaultPlanExercise(
     targetRir: 1,
     restSeconds: exercise.category === 'compound' ? s.restCompoundSeconds : s.restIsolationSeconds,
     weightStep: exercise.defaultWeightStep,
-    progressionTrigger: 'majority',
+    progressionTrigger: 'all_sets',
     notes: '',
   }
 }

@@ -137,21 +137,21 @@ SONST:
     → Gewicht halten, gleiche Ziele erneut versuchen
 ```
 
-### 4.3 Auslöser für die Gewichtserhöhung (pro Übung wählbar)
+### 4.3 Auslöser für die Gewichtserhöhung (für alle Übungen gleich)
 
-| Modus | Bedingung | Geeignet für |
-|---|---|---|
-| **Mehrheit** (Standard ✅) | Mindestens die Hälfte der Arbeitssätze (aufgerundet) erreicht ≥ max **und** alle übrigen Sätze ≥ min → bei 2 Sätzen: 1 von 2, bei 3 Sätzen: 2 von 3 | Training nah am Versagen, wo die Wdh. in späteren Sätzen ermüdungsbedingt sinken (z. B. 12 · 12 · 9) |
-| **Alle Sätze** | Jeder Arbeitssatz erreicht ≥ max | Konservativ |
-| **Erster Satz** | Der erste Arbeitssatz erreicht ≥ max | Aggressiv |
+Mehr Gewicht gibt es erst, wenn **alle geplanten Arbeitssätze** das Wdh.-Maximum erreichen (bei 2 Sätzen: 2 von 2). So wird ein neues Gewicht erst eingearbeitet, statt nach einem guten Satz sofort weiterzuspringen. (Bis Version 0.29 gab es pro Übung „Mehrheit/Alle/Erster“; die Einstellung bleibt in den Daten, wird aber nicht mehr ausgewertet.)
 
-Formel Standard-Modus: `benötigt = ⌈Sätze / 2⌉` Sätze mit Ist-Wdh. ≥ max.
+- Fehlende Sätze (weniger gemacht als geplant) zählen als nicht geschafft.
+- Ein Satz mit gesenktem Gewicht zählt als nicht geschafft (z. B. 100 × 12, 100 × 12, 90 × 12 → kein Gewicht ↑).
 
-> Beispiel (Bereich 8–12, 3 Sätze, Modus „Mehrheit“, Schritt 2,5 kg):
+> Beispiel (Bereich 8–12, 3 Sätze, Schritt 2,5 kg):
 > Woche 1: 80 kg × 11, 10, 8 → Vorschlag: 80 kg × 12, 11, 9 (Wdh. ↑)
-> Woche 2: 80 kg × 12, 12, 9 → 2 von 3 bei max → Vorschlag: **82,5 kg × 10, 10, 8** (Gewicht ↑, e1RM-basiert)
->
-> Beispiel (Bereich 6–10, 2 Sätze): 100 kg × 10, 8 → 1 von 2 bei max → **102,5 kg** vorgeschlagen
+> Woche 2: 80 kg × 12, 12, 9 → noch nicht alle bei max → 80 kg × 12, 12, 10 (Wdh. ↑)
+> Woche 3: 80 kg × 12, 12, 12 → **82,5 kg × 10, 10, 10** (Gewicht ↑, e1RM-basiert)
+
+**Gewicht ↓** (zweimal hintereinander unter dem Minimum): rund 5 % leichter, mindestens ein Schritt, immer auf einem einstellbaren Gewicht – bei freien Gewichten ganze Schritte vom bisherigen Gewicht (102,5 → 95 kg), bei Geräten die höchste Stufe ≤ 95 % (Latzug 130 → 120 kg). Das gilt auch auf der höchsten Gerätestufe.
+
+**Startgewicht** (aus dem Plan oder geschätzt) wird bei Geräten auf die nächstliegende Stufe gesetzt.
 
 ### 4.4 Optionaler RIR-Filter
 
@@ -472,7 +472,7 @@ UI (React-Screens, Komponenten)
 State (Zustand: aktives Training, Timer)
    │
 Domain-Logik (reines TypeScript, ohne Browser-/Capacitor-Abhängigkeit, voll getestet)
-   • progression.ts   – Vorschläge berechnen (Mehrheits-Regel etc.)
+   • progression.ts   – Vorschläge berechnen (alle Sätze am Maximum etc.)
    • records.ts       – PRs, e1RM
    • volume.ts        – Wochenvolumen
    • shareFormat.ts   – Export/Import, Validierung, Mapping
@@ -559,7 +559,7 @@ SzaneGym/
 
 | Was | Wie |
 |---|---|
-| Progressionslogik | Vitest mit vielen Szenarien (Mehrheits-Regel bei 2/3/4 Sätzen, andere Modi, Grenzfälle, Körpergewicht, RIR-Filter) |
+| Progressionslogik | Vitest mit vielen Szenarien (alle Sätze am Maximum, fehlende/abgespeckte Sätze, Grenzfälle, Körpergewicht, RIR-Filter) |
 | Import/Export | Tests: Hin- und Rückweg identisch, kaputte Dateien/Codes, alte Versionen, doppelter Import |
 | Datenbank | Tests für Dexie-Migrationen (Daten überleben jedes Update) |
 | E2E | Playwright in **Chromium und WebKit**: Plan erstellen → Training → Verlauf |
@@ -593,7 +593,7 @@ SzaneGym/
 | Server / Cloud | Keine Nutzerdaten auf Servern – alles offline; nur statisches Hosting der App-Dateien |
 | Datenbank | Dexie.js / IndexedDB auf beiden Geräten |
 | Austausch | Datei, Code oder lesbarer Text per WhatsApp; iPhone importiert per Code-Einfügen oder Dateiauswahl |
-| Auslöser Gewichtserhöhung | **Mehrheit:** ⌈Sätze/2⌉ Arbeitssätze erreichen max (1 von 2, 2 von 3); pro Übung umstellbar |
+| Auslöser Gewichtserhöhung | **Alle geplanten Arbeitssätze** erreichen max (2 von 2, 3 von 3); gilt für alle Übungen |
 | RIR | Optional, ausblendbar |
 | Entwickler-Setup | Vorkenntnisse vorhanden, Android Studio installiert (für den Android-Build); zusätzlich Node.js nötig |
 

@@ -59,6 +59,7 @@ async function loadRecommendations() {
       repMin: p.repMin,
       repMax: p.repMax,
       trigger: p.progressionTrigger,
+      sets: p.sets,
     })),
   )
   const volume = recommendMuscles({

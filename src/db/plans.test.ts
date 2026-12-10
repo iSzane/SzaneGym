@@ -35,7 +35,7 @@ describe('Pläne', () => {
     const day = await addDay(plan.id, 'Tag 1', db)
     const compound = await addExerciseToDay(day.id, ex('bench_press_barbell'), db)
     const iso = await addExerciseToDay(day.id, ex('cable_lateral_raise'), db)
-    expect(compound).toMatchObject({ sets: 3, repMin: 6, repMax: 12, targetRir: 1, restSeconds: 150, weightStep: 2.5, progressionTrigger: 'majority' })
+    expect(compound).toMatchObject({ sets: 3, repMin: 6, repMax: 12, targetRir: 1, restSeconds: 150, weightStep: 2.5, progressionTrigger: 'all_sets' })
     expect(iso.restSeconds).toBe(90)
     expect(iso.orderIndex).toBe(1)
   })

@@ -107,6 +107,12 @@ export interface Machine {
   exerciseKeys: string[]
   /** Einstellbare Gewichte in kg, aufsteigend – leer = noch nicht erfasst */
   weights: number[]
+  /** Zusatzgewichte am Stapel (Stifte, z. B. 2,5 + 2,5): ergeben Zwischenstufen zwischen den Platten */
+  addOns?: number[]
+  /** Eigengewicht des Geräts (Schlitten, Stange) in kg – zählt zum bewegten Volumen, steht aber nicht in den Gewichtsstufen */
+  baseWeight?: number
+  /** Gewichtsstufen aus dem Katalog sind geprüft (am Gerät abgelesen); fällt weg, sobald du sie änderst */
+  certified?: boolean
   notes?: string
   /** Eingestellte Sitzhöhe bzw. Sitzposition (frei, z. B. „4“ oder „Stufe 3 + Rückenlehne 2“) */
   seatHeight?: string
@@ -209,6 +215,8 @@ export interface WorkoutExercise {
   weightSteps?: number[]
   /** Gerät der Planübung zum Trainingszeitpunkt */
   machineId?: string
+  /** Eigengewicht des Geräts zum Trainingszeitpunkt (Momentaufnahme) – kommt zum Volumen dazu */
+  baseWeight?: number
 }
 
 export type SetType = 'warmup' | 'working' | 'drop'

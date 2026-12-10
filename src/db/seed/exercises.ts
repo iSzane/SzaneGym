@@ -6,7 +6,7 @@ import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
  * Bei Änderungen SEED_VERSION erhöhen – dann werden die eingebauten Übungen beim nächsten Start aktualisiert.
  * Schlüssel (`key`) NIE ändern: Sie werden in geteilten Plänen zur Zuordnung benutzt.
  */
-export const SEED_VERSION = 6
+export const SEED_VERSION = 7
 
 type Def = [
   key: string,
@@ -27,6 +27,7 @@ const DEFS: Def[] = [
   ['incline_press_barbell', 'Schrägbankdrücken (Langhantel)', 'chest', ['front_delts', 'triceps'], 'barbell', 'compound', false, 'Bank 30°, Stange zur oberen Brust.'],
   ['chest_press_machine', 'Brustpresse (Maschine)', 'chest', ['triceps', 'front_delts'], 'machine', 'compound', true, 'Griffe auf Brusthöhe, volle Dehnung am Umkehrpunkt.'],
   ['smith_incline_press', 'Schrägbankdrücken (Multipresse)', 'chest', ['front_delts', 'triceps'], 'smith', 'compound', false, 'Stabile Variante – gut zum Trainieren nah am Versagen.'],
+  ['smith_bench_press', 'Flachbankdrücken (Multipresse)', 'chest', ['front_delts', 'triceps'], 'smith', 'compound', false, 'Bank mittig unter der Stange, Schulterblätter zusammen, Stange zur unteren Brust.'],
   ['incline_press_machine', 'Schrägbankdrücken (Maschine)', 'chest', ['front_delts', 'triceps'], 'machine', 'compound', true, 'Obere Brust – stabile Führung, tief in die Dehnung.'],
   ['cable_fly', 'Kabel-Flys', 'chest', ['front_delts'], 'cable', 'isolation', true, 'Leicht gebeugte Arme, in der Dehnung kurz kontrollieren.'],
   ['pec_deck', 'Butterfly (Maschine)', 'chest', ['front_delts'], 'machine', 'isolation', false, 'Weiter Bewegungsumfang, Schultern unten lassen.'],
@@ -47,7 +48,7 @@ const DEFS: Def[] = [
   ['barbell_row', 'Langhantelrudern', 'upper_back', ['lats', 'biceps', 'lower_back'], 'barbell', 'compound', false, 'Rücken gerade, Stange zum Bauchnabel.'],
   ['wide_row_machine', 'Rudern breit (Maschine)', 'upper_back', ['rear_delts', 'lats', 'biceps'], 'machine', 'compound', true, 'Breiter Griff, Ellbogen nach außen – oberer Rücken.'],
   // Rücken – unterer Rücken
-  ['hyperextension', 'Hyperextensions (Rückenstrecker)', 'lower_back', ['glutes', 'hamstrings'], 'machine', 'isolation', false, 'Hüfte am Polsterrand, Rücken neutral – Bewegung aus der Hüfte. Zusatzgewicht vor der Brust halten.'],
+  ['hyperextension', 'Hyperextensions Kurzhanteln', 'lower_back', ['glutes', 'hamstrings'], 'machine', 'isolation', false, 'Hüfte am Polsterrand, Rücken neutral – Bewegung aus der Hüfte. Zusatzgewicht vor der Brust halten.'],
 
   ['reverse_fly_machine', 'Reverse Butterfly (Maschine)', 'rear_delts', ['upper_back'], 'machine', 'isolation', true, 'Arme weit, Bewegung aus der hinteren Schulter.'],
 
@@ -113,6 +114,9 @@ const DEFS: Def[] = [
   ['plank', 'Unterarmstütz (Plank)', 'abs', [], 'bodyweight', 'isolation', false, 'Körper gerade, Bauch fest.', 'time'],
 ]
 
+/** Platten-Geräte ohne feste Stufen: Gewicht wächst in größeren Schritten (Standard je Ausrüstung: 2,5 kg) */
+const STEP_OVERRIDES: Record<string, number> = { leg_press: 20, hack_squat: 20, preacher_curl_machine: 5, smith_incline_press: 10, wide_row_machine: 20, chest_supported_row: 20, chest_press_machine: 10, smith_bench_press: 10, hyperextension: 4, hammer_curl: 4, romanian_deadlift_dumbbell: 4 }
+
 export const BUILTIN_EXERCISES: Exercise[] = DEFS.map(
   ([key, name, primaryMuscle, secondaryMuscles, equipment, category, isRecommended, cue, type]) => ({
     // Deterministische ID für eingebaute Übungen → Updates überschreiben dieselbe Zeile
@@ -127,6 +131,6 @@ export const BUILTIN_EXERCISES: Exercise[] = DEFS.map(
     isRecommended,
     isCustom: false,
     cue,
-    defaultWeightStep: DEFAULT_WEIGHT_STEP[equipment],
+    defaultWeightStep: STEP_OVERRIDES[key] ?? DEFAULT_WEIGHT_STEP[equipment],
   }),
 )

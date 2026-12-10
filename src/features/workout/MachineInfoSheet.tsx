@@ -1,3 +1,4 @@
+import { effectiveWeights } from '@/domain/machines'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
@@ -28,8 +29,9 @@ export function MachineInfoSheet({
       </Sheet>
     )
   }
-  const idx = currentWeight == null ? -1 : machine.weights.findIndex((w) => Math.abs(w - currentWeight) < 0.01)
-  const next = idx >= 0 ? machine.weights[idx + 1] : undefined
+  const stack = effectiveWeights(machine.weights, machine.addOns)
+  const idx = currentWeight == null ? -1 : stack.findIndex((w) => Math.abs(w - currentWeight) < 0.01)
+  const next = idx >= 0 ? stack[idx + 1] : undefined
   const fmt = (w: number) => formatNumber(Math.round(kgToDisplay(w, unit) * 100) / 100)
   return (
     <Sheet open onClose={onClose} title={machine.name}>
@@ -53,7 +55,7 @@ export function MachineInfoSheet({
       ) : (
         <>
           <div className="flex flex-wrap gap-1.5">
-            {machine.weights.map((w, i) => (
+            {stack.map((w, i) => (
               <span
                 key={w}
                 className={`rounded-lg px-2 py-1 text-[12px] tabular-nums ${i === idx ? 'bg-accent font-bold text-bg' : i === idx + 1 && idx >= 0 ? 'border border-dashed border-accent text-accent' : 'bg-surface-2 text-muted'}`}
@@ -64,7 +66,7 @@ export function MachineInfoSheet({
           </div>
           {idx >= 0 && (
             <p className="mt-2 text-[12px] text-muted">
-              Stufe {idx + 1} von {machine.weights.length}
+              Stufe {idx + 1} von {stack.length}
               {next != null ? ` · nächste: ${fmt(next)} ${unit}` : ' · oberste Stufe'}
             </p>
           )}

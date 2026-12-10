@@ -1,4 +1,5 @@
 // Live-Training (Gym-Modus) – KONZEPT.md Kap. 3.1 C. Jeder Satz wird sofort gespeichert.
+import { effectiveWeights, nearestStep } from '@/domain/machines'
 import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
 import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, WorkoutSet } from './types'
@@ -65,7 +66,8 @@ export function plainSuggestion(s: Suggestion, last: PerformedSet[], sets: numbe
 
 export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<number[] | undefined> {
   if (!machineId) return undefined
-  const weights = (await db.machines.get(machineId))?.weights
+  const machine = await db.machines.get(machineId)
+  const weights = machine && effectiveWeights(machine.weights, machine.addOns)
   return weights && weights.length > 1 ? weights : undefined
 }
 
@@ -130,7 +132,7 @@ export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = def
       if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last?.sets ?? [], pe.sets)
       if (suggestion.type === 'first' && suggestion.weight == null) {
         const est = await estimateStartFor(exs[i], pe, Date.now(), db)
-        if (est != null) suggestion = { ...suggestion, weight: est }
+        if (est != null) suggestion = { ...suggestion, weight: weightSteps ? nearestStep(weightSteps, est) : est }
       }
       return {
         pe,
@@ -164,13 +166,14 @@ async function buildWorkoutExercise(
   const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
   const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
   const weightSteps = await machineWeights(spec.machineId, db)
+  const baseWeight = (spec.machineId ? (await db.machines.get(spec.machineId))?.baseWeight : undefined) || undefined
   let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
   if ((await getSettings(db)).showSuggestions === false) suggestion = plainSuggestion(suggestion, last?.sets ?? [], spec.sets)
   let estimatedStart: boolean | undefined
   if (suggestion.type === 'first' && suggestion.weight == null) {
     const est = await estimateStartFor(await db.exercises.get(spec.exerciseId), spec, before, db)
     if (est != null) {
-      suggestion = { ...suggestion, weight: est }
+      suggestion = { ...suggestion, weight: weightSteps ? nearestStep(weightSteps, est) : est }
       estimatedStart = true
     }
   }
@@ -197,6 +200,7 @@ async function buildWorkoutExercise(
     weightStep: spec.weightStep,
     weightSteps,
     machineId: spec.machineId,
+    baseWeight,
   }
   const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep, weightSteps).map((t, j) => ({
     id: newId(),

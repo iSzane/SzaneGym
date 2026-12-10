@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { assignMachine, deleteMachine, updateMachine } from '@/db/machines'
-import { generateStack, parseWeights } from '@/domain/machines'
+import { effectiveWeights, generateStack, parseAddOns, parseWeights } from '@/domain/machines'
 import { formatNumber } from '@/lib/format'
 
 /** Gewichtsstufen eines Geräts erfassen: Start/Schritt/Maximum oder direkt als Liste */
@@ -13,6 +13,7 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
   const machine = useLiveQuery(() => (machineId ? db.machines.get(machineId) : undefined), [machineId])
   const [gen, setGen] = useState({ start: 10, step: 10, max: 100 })
   const [draft, setDraft] = useState<string | null>(null)
+  const [addDraft, setAddDraft] = useState<string | null>(null)
   const [open, setOpen] = useState<'gen' | 'assign' | null>(null)
   const [pick, setPick] = useState<{ plan: string; day: string; pe: string }>({ plan: '', day: '', pe: '' })
   // Alle Planübungen mit Plan/Tag/Übung – für Zuweisung (Filter) und Liste
@@ -57,7 +58,10 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
       }}
       title={machine.name}
     >
-      <p className="-mt-1 mb-3 text-[12px] text-muted">{[machine.brand, machine.series].filter(Boolean).join(' · ') || 'Eigenes Gerät'}</p>
+      <p className="-mt-1 mb-3 text-[12px] text-muted">
+        {[machine.brand, machine.series].filter(Boolean).join(' · ') || 'Eigenes Gerät'}
+        {machine.certified && <span className="ml-2 inline-flex items-center gap-0.5 font-semibold text-accent"><BadgeCheck className="size-3.5" />Zertifiziert</span>}
+      </p>
 
       <div className="grid grid-cols-2 gap-2">
         <label className="col-span-2">
@@ -80,6 +84,23 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
             placeholder="z. B. 4"
             className={fieldCls}
           />
+        </label>
+        <label className="col-span-2">
+          <span className={head}>Eigengewicht Gerät (kg, optional)</span>
+          <input
+            key={`b${machine.id}`}
+            defaultValue={machine.baseWeight ? formatNumber(machine.baseWeight) : ''}
+            onBlur={(e) => {
+              const v = Number(e.target.value.replace(',', '.'))
+              const next = e.target.value.trim() && Number.isFinite(v) && v > 0 ? Math.min(500, v) : undefined
+              if (next !== machine.baseWeight) void updateMachine(machine.id, { baseWeight: next })
+            }}
+            inputMode="decimal"
+            placeholder="z. B. 20 für die Stange oder den Schlitten"
+            aria-label="Eigengewicht des Geräts in kg"
+            className={fieldCls}
+          />
+          <span className="mt-1 block text-[11px] text-muted">Trägst du weiter nur die aufgelegten Gewichte ein – das Eigengewicht kommt im Volumen automatisch dazu.</span>
         </label>
         <label>
           <span className={head}>Notiz</span>
@@ -110,6 +131,24 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
           placeholder="z. B. 40, 50, 60, 70, 80"
           className="w-full rounded-xl bg-surface-2 px-2.5 py-2 text-[14px] outline-none"
         />
+        <label className="mt-2 block">
+          <span className="mb-1 block text-[10px] font-bold tracking-wider text-muted uppercase">Zusatzgewichte (kg, optional)</span>
+          <input
+            value={addDraft ?? (machine.addOns ?? []).map(formatNumber).join(', ')}
+            onChange={(e) => setAddDraft(e.target.value)}
+            onBlur={() => {
+              if (addDraft === null) return
+              void updateMachine(machine.id, { addOns: parseAddOns(addDraft) })
+              setAddDraft(null)
+            }}
+            placeholder="z. B. 2,5, 2,5 für zwei Stifte"
+            aria-label="Zusatzgewichte in kg"
+            className={fieldCls}
+          />
+          {(machine.addOns?.length ?? 0) > 0 && machine.weights.length > 1 && (
+            <span className="mt-1 block text-[11px] text-muted">Damit {effectiveWeights(machine.weights, machine.addOns).length} einstellbare Gewichte – die Empfehlungen nutzen auch die Zwischenstufen.</span>
+          )}
+        </label>
         <button onClick={() => toggle('gen')} aria-expanded={open === 'gen'} className="mt-1 flex h-8 items-center gap-1 text-[12px] font-semibold text-accent">
           Gleichmäßigen Stapel erzeugen <ChevronDown className={`size-4 transition-transform ${open === 'gen' ? 'rotate-180' : ''}`} />
         </button>

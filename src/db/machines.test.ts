@@ -4,7 +4,8 @@ import { freshDb } from '@/test/testDb'
 import { addCatalogMachine, addCustomMachine, BUNDLED_CATALOG, deleteMachine, loadCatalog, parseCatalog, refreshCatalog, updateMachine } from './machines'
 import { addDay, addExerciseToDay, createPlan, getDayExercises, swapPlanExercise } from './plans'
 import { BUILTIN_EXERCISES } from './seed/exercises'
-import { planDaySuggestions } from './workouts'
+import { completeSet, finishWorkout, getExerciseSets, planDaySuggestions, startWorkout } from './workouts'
+import { workoutSummaries } from './stats'
 
 const ex = (key: string) => BUILTIN_EXERCISES.find((e) => e.key === key)!
 
@@ -194,5 +195,64 @@ describe('Geräte teilen und warmup auf Stufen', () => {
     expect(warmupTargets(2, 70, 'weight', 2.5, [10, 20, 30, 40, 50, 60, 70]).map((t) => t.weight)).toEqual([30, 50])
     expect(warmupTargets(1, 60, 'weight', 2.5, [10, 20, 30, 40, 50, 60]).map((t) => t.weight)).toEqual([30])
     expect(warmupTargets(1, 60, 'weight', 2.5).map((t) => t.weight)).toEqual([30])
+  })
+})
+
+describe('Zertifizierte Geräte und Eigengewicht', () => {
+  it('Katalog-Geräte mit „certified“ bringen geprüfte Stufen mit, andere bleiben leer', async () => {
+    const db = await freshDb()
+    const cert = BUNDLED_CATALOG.machines.find((m) => m.key === 'hs_select_prone_leg_curl')!
+    expect(cert.certified).toBe(true)
+    const m = await addCatalogMachine(cert, db)
+    expect(m.certified).toBe(true)
+    expect(m.weights[0]).toBe(5)
+    expect(m.weights).toHaveLength(15)
+    expect(m.addOns).toEqual([2.5, 2.5])
+    const open = await addCatalogMachine(BUNDLED_CATALOG.machines.find((c) => !c.certified)!, db)
+    expect(open.certified).toBeUndefined()
+    expect(open.weights).toEqual([])
+    // Stufen ändern → nicht mehr zertifiziert; Eigengewicht ändert nichts daran
+    await updateMachine(m.id, { baseWeight: 5 }, db)
+    expect((await db.machines.get(m.id))?.certified).toBe(true)
+    await updateMachine(m.id, { weights: [5, 10, 15] }, db)
+    expect((await db.machines.get(m.id))?.certified).toBeFalsy()
+  })
+
+  it('Eigengewicht des Geräts zählt zum Volumen, nicht zu den Gewichtsstufen', async () => {
+    const db = await freshDb()
+    const plan = await createPlan('P', db)
+    const day = await addDay(plan.id, 'T', db)
+    await addExerciseToDay(day.id, (await db.exercises.where('key').equals(ex('leg_press').key).first())!, db)
+    const [pe] = await getDayExercises(day.id, db)
+    const machine = await addCustomMachine('Beinpresse', 'plate_loaded', db)
+    await updateMachine(machine.id, { baseWeight: 50 }, db)
+    await db.planExercises.update(pe!.id, { machineId: machine.id, sets: 1 })
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
+    expect(we!.baseWeight).toBe(50)
+    const [set] = await getExerciseSets(we!.id, db)
+    await completeSet(set!.id, { weight: 100, reps: 10 }, db)
+    await finishWorkout(w.id, db)
+    const [s] = await workoutSummaries(db)
+    expect(s!.volume).toBe(1500)
+  })
+})
+
+describe('Scheiben-Geräte im Katalog', () => {
+  it('Beinpresse (53 kg) und Hack Squat (50 kg) bringen ihr Eigengewicht mit', async () => {
+    const db = await freshDb()
+    const press = await addCatalogMachine(BUNDLED_CATALOG.machines.find((m) => m.key === 'hs_pl_linear_leg_press')!, db)
+    const hack = await addCatalogMachine(BUNDLED_CATALOG.machines.find((m) => m.key === 'hs_pl_hack_squat')!, db)
+    expect([press.baseWeight, press.certified, press.weights.length, press.weights.at(-1)]).toEqual([53, true, 20, 400])
+    expect([hack.baseWeight, hack.name, hack.certified, hack.weights.length, hack.weights.at(-1)]).toEqual([50, 'Hack Squat', true, 10, 200])
+  })
+})
+
+describe('Plate-Loaded-Stufen 400 kg', () => {
+  it('Bench Press, Rows und Multipresse sind zertifiziert mit 10/20er-Stufen bis 400 kg', () => {
+    const get = (k: string) => BUNDLED_CATALOG.machines.find((m) => m.key === k)!
+    expect([get('hs_pl_iso_bench_press').weights?.length, get('hs_pl_iso_bench_press').weights?.[0]]).toEqual([40, 10])
+    for (const k of ['hs_pl_iso_row', 'hs_pl_iso_low_row']) expect([get(k).weights?.length, get(k).weights?.[0], get(k).weights?.at(-1), get(k).certified]).toEqual([20, 20, 400, true])
+    expect(get('multipresse').weights?.at(-1)).toBe(400)
   })
 })

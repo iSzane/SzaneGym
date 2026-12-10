@@ -1,6 +1,6 @@
 // Doppelte Progression – KONZEPT.md Kap. 4. Reine Funktionen, keine Datenbank.
 import type { ProgressionTrigger, SuggestionReason, SuggestionType } from '@/db/types'
-import { stepDown, stepUp } from './machines'
+import { nearestStep, stepDown, stepUp } from './machines'
 
 export interface PerformedSet {
   weight: number
@@ -47,19 +47,14 @@ export function e1rm(weight: number, reps: number): number {
   return weight * (1 + reps / 30)
 }
 
-/** Wie viele Arbeitssätze müssen das Maximum erreichen? */
-export function requiredAtMax(sets: number, trigger: ProgressionTrigger): number {
-  if (trigger === 'all_sets') return sets
-  if (trigger === 'first_set') return 1
-  return Math.ceil(sets / 2)
-}
-
-export function triggerMet(reps: number[], p: Pick<ProgressionParams, 'repMin' | 'repMax' | 'trigger'>): boolean {
-  if (reps.length === 0) return false
-  if (p.trigger === 'first_set') return (reps[0] ?? 0) >= p.repMax
-  if (p.trigger === 'all_sets') return reps.every((r) => r >= p.repMax)
-  const atMax = reps.filter((r) => r >= p.repMax).length
-  return atMax >= requiredAtMax(reps.length, 'majority') && reps.every((r) => r >= p.repMin)
+/**
+ * Steigerungsregel (für alle Übungen gleich): Jeder geplante Arbeitssatz hat das Wdh.-Maximum erreicht.
+ * Fehlende Sätze zählen als nicht geschafft – so wird ein Gewicht erst „eingearbeitet“, bevor es weitergeht.
+ * Die frühere Einstellung „Mehrheit/Erster Satz“ (`trigger`) wird nicht mehr ausgewertet.
+ */
+export function triggerMet(reps: number[], p: Pick<ProgressionParams, 'repMax'> & { sets?: number }): boolean {
+  if (reps.length === 0 || reps.length < (p.sets ?? 0)) return false
+  return reps.every((r) => r >= p.repMax)
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -72,8 +67,11 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
  * @param beforeLast Arbeitssätze des vorletzten Trainings (für „Gewicht ↓“)
  */
 export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p: ProgressionParams): Suggestion {
+  const stack = p.weightSteps && p.weightSteps.length > 1 ? p.weightSteps : undefined
   if (last.length === 0) {
-    return { type: 'first', weight: p.startWeight, targetReps: fill(p.sets, p.repMin) }
+    // Startgewicht auf eine echte Gerätestufe setzen
+    const start = p.startWeight != null && p.startWeight > 0 && stack ? nearestStep(stack, p.startWeight) : p.startWeight
+    return { type: 'first', weight: start, targetReps: fill(p.sets, p.repMin) }
   }
 
   // Maßgebliches Gewicht = häufigstes Gewicht der Arbeitssätze (bei Gleichstand das höhere)
@@ -81,8 +79,9 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const atWeight = last.filter((s) => s.weight === weight)
   const reps = atWeight.map((s) => s.reps)
   const lastReps = (i: number) => last[i]?.reps ?? last[last.length - 1]?.reps ?? p.repMin
+  // Ein Satz mit weniger Gewicht (z. B. abgespeckt, weil es nicht mehr ging) zählt als nicht geschafft
+  const dropped = last.some((s) => s.weight < weight)
   // Steigern geht auch bei Unterstützung (−20 → −17,5) – nur ohne jedes Gewicht (reines Körpergewicht) nicht
-  const stack = p.weightSteps && p.weightSteps.length > 1 ? p.weightSteps : undefined
   // Mit Gerät: nur steigern, wenn es eine höhere Stufe gibt
   const canAddWeight = p.weightStep > 0 && weight !== 0 && (!stack || stepUp(stack, weight) != null)
   const repStep = p.repStep ?? 1
@@ -99,7 +98,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     ...(stack ? { machine: true } : {}),
   }
 
-  if (triggerMet(reps, p) && canAddWeight) {
+  if (!dropped && triggerMet(reps, p) && canAddWeight) {
     // RIR-Filter: sehr leichte Sätze (RIR ≥ 4) → doppelter Schritt
     const rirs = atWeight.map((s) => s.rir).filter((r): r is number => r != null)
     const veryEasy = rirs.length > 0 && Math.min(...rirs) >= 4
@@ -124,14 +123,10 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
 
   const prevBelow =
     beforeLast.length > 0 && beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
-  if (prevBelow && canAddWeight) {
-    // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
-    const next =
-      stack && stepDown(stack, weight) != null
-        ? stepDown(stack, weight)!
-        : weight > 0
-          ? round(Math.max(0, weight - Math.max(p.weightStep, weight * 0.05)))
-          : round(weight - p.weightStep)
+  // Leichter geht auch auf der höchsten Gerätestufe – entscheidend ist nur, ob es eine tiefere Stufe gibt
+  const canLower = weight !== 0 && (stack ? stepDown(stack, weight) != null : p.weightStep > 0)
+  if (prevBelow && canLower) {
+    const next = lighter(weight, p.weightStep, stack)
     return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin), reason }
   }
 
@@ -142,6 +137,21 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     targetReps: Array.from({ length: p.sets }, (_, i) => Math.max(p.repMin, lastReps(i))),
     reason,
   }
+}
+
+/**
+ * Leichteres Gewicht nach zwei Trainings unter dem Minimum: rund 5 % weniger, mindestens ein Schritt,
+ * immer auf einem Gewicht, das sich auch einstellen lässt (Gerätestufe bzw. ganze Schritte vom bisherigen Gewicht).
+ */
+function lighter(weight: number, step: number, stack: number[] | undefined): number {
+  // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
+  if (weight < 0) return round(weight - step)
+  if (stack) {
+    const below = stack.filter((w) => w <= weight * 0.95 + 1e-9 && w < weight - 1e-9)
+    return below.length ? below[below.length - 1]! : stepDown(stack, weight)!
+  }
+  const steps = Math.max(1, Math.ceil((weight * 0.05) / step - 1e-9))
+  return round(Math.max(0, weight - steps * step))
 }
 
 /** Vorschlag verworfen (z. B. nächstes Gewicht existiert nicht): Wdh. über das Maximum hinaus steigern. */

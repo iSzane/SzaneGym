@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, Cloud, Download, Plus, Search, Share2, X } from 'lucide-react'
+import { BadgeCheck, ChevronRight, Cloud, Download, Plus, Search, Share2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { PageHeader, headerButton } from '@/components/ui/PageHeader'
 import { ConfirmSheet } from '@/components/ui/Sheet'
@@ -141,7 +141,10 @@ export function MachinesPage() {
               <div key={m.id} className="flex items-stretch overflow-hidden rounded-2xl bg-surface">
                 <button onClick={() => setOpenId(m.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-3 text-left active:bg-surface-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{m.name}</span>
+                    <span className="flex items-center gap-1 text-[15px] font-semibold">
+                      <span className="truncate">{m.name}</span>
+                      {m.certified && <BadgeCheck aria-label="Zertifiziert: Stufen geprüft" className="size-4 shrink-0 text-accent" />}
+                    </span>
                     <span className="block truncate text-[11px] text-muted">
                       {[m.brand, m.series, KIND_LABELS[m.kind]].filter(Boolean).join(' · ')} · <span className={m.weights.length ? '' : 'text-warn'}>{weightsSummary(m)}</span>
                       {m.seatHeight ? ` · Sitz ${m.seatHeight}` : ''}
@@ -169,7 +172,10 @@ export function MachinesPage() {
           {catalogShown.map((c) => (
             <button key={c.key} onClick={() => void add(c)} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 text-left active:bg-surface-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold">{c.name}</span>
+                <span className="flex items-center gap-1 text-[15px] font-semibold">
+                  <span className="truncate">{c.name}</span>
+                  {c.certified && <BadgeCheck aria-label="Zertifiziert: Stufen geprüft" className="size-4 shrink-0 text-accent" />}
+                </span>
                 <span className="block truncate text-[11px] text-muted">{[c.brand, c.series, KIND_LABELS[c.kind]].filter(Boolean).join(' · ')}</span>
               </span>
               <Plus className="size-5 shrink-0 text-accent" />
