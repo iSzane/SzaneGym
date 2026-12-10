@@ -86,6 +86,8 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const canAddWeight = p.weightStep > 0 && weight !== 0 && (!stack || stepUp(stack, weight) != null)
   const repStep = p.repStep ?? 1
   const load = (w: number) => w + (p.loadOffset ?? 0)
+  // Gewicht halten: am Gerät auf eine echte Stufe (z. B. Gerät erst nachträglich zugeordnet, 20 kg gibt es dort nicht)
+  const keep = stack && weight > 0 ? nearestStep(stack, weight) : weight
   const reason: SuggestionReason = {
     weight,
     reps,
@@ -118,7 +120,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
     // Mit Reserve (RIR 1–3) im letzten Training: so viele Wdh. mehr wie RIR, sonst +1 (bei Zeitübungen je ein Schritt)
     const bonus = (i: number) => Math.max(1, Math.min(3, last[i]?.rir ?? last[last.length - 1]?.rir ?? 0))
     const targetReps = Array.from({ length: p.sets }, (_, i) => Math.min(lastReps(i) + repStep * bonus(i), cap))
-    return { type: 'reps_up', weight: weight || undefined, previousWeight: weight || undefined, targetReps, reason }
+    return { type: 'reps_up', weight: keep || undefined, previousWeight: weight || undefined, targetReps, reason }
   }
 
   const prevBelow =
@@ -132,7 +134,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
 
   return {
     type: 'hold',
-    weight: weight || undefined,
+    weight: keep || undefined,
     previousWeight: weight || undefined,
     targetReps: Array.from({ length: p.sets }, (_, i) => Math.max(p.repMin, lastReps(i))),
     reason,

@@ -46,12 +46,13 @@ export function formatSigned(n: number): string {
 export function formatLoad(kind: LoadKind, kg: number | undefined, unit: Settings['unit'], short = false): string {
   if (kind === 'time') return ''
   if (kind === 'bodyweight') {
-    const v = kg ? Math.round(kgToDisplay(kg, unit) * 10) / 10 : 0
+    const v = kg ? Math.round(kgToDisplay(kg, unit) * 100) / 100 : 0
     // Nur das Zusatzgewicht (bzw. die Unterstützung); 0 = reines Körpergewicht
     return v === 0 ? `0 ${unit}` : `${formatSigned(v)} ${unit}`
   }
   if (kg == null) return '–'
-  const v = formatNumber(Math.round(kgToDisplay(kg, unit) * 10) / 10)
+  // Zwei Nachkommastellen: Gerätestufen wie 21,25 kg sollen exakt dastehen
+  const v = formatNumber(kgToDisplay(kg, unit))
   return short ? v : `${v} ${unit}`
 }
 

@@ -146,3 +146,17 @@ describe('RIR und Ziel-RIR', () => {
     expect(suggestNext(withRir(5, 5, 5), [], p({ targetRir: 2 })).weight).toBe(85)
   })
 })
+
+describe('Gerät nachträglich zugeordnet', () => {
+  const cable = [2.5, 5, 7.5, 10, 12.5, 15, 17.5, 21.25, 25]
+  it('Halten bzw. mehr Wdh.: Gewicht ohne passende Stufe springt auf die nächstliegende Stufe', () => {
+    expect(suggestNext(sets(20, 10, 9), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(21.25)
+    expect(suggestNext(sets(20, 7, 7), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(21.25)
+    expect(suggestNext(sets(16, 9, 9), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(15)
+    // Stufe vorhanden → unverändert
+    expect(suggestNext(sets(17.5, 9, 9), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(17.5)
+  })
+  it('Steigern geht von einem Zwischengewicht auf die nächste Stufe darüber', () => {
+    expect(suggestNext(sets(20, 10, 10), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(21.25)
+  })
+})
