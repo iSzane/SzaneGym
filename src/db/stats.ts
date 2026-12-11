@@ -332,6 +332,51 @@ export async function muscleVolume(from: number, to: number, db: SzaneGymDB = de
   return [...totals].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets)
 }
 
+/** Woher kommen die Sätze eines Muskels? Eine Zeile je Übung (mit den Trainings, in denen sie vorkam). */
+export interface MuscleSource {
+  exerciseId: string
+  name: string
+  primary: boolean
+  /** Erledigte Arbeitssätze im Zeitraum (ungewichtet) */
+  sets: number
+  /** Beitrag zur Muskel-Map: pro Woche, Hilfsmuskel halb – die Summe ergibt den angezeigten Wert */
+  value: number
+  /** Trainings (Name, z. B. „A Tag“) mit Anzahl, neueste zuerst */
+  workouts: { name: string; count: number }[]
+}
+
+export async function muscleSources(muscle: Muscle, days: number, now = Date.now(), db: SzaneGymDB = defaultDb): Promise<MuscleSource[]> {
+  const weeks = Math.max(1, days / 7)
+  const workouts = (await db.workouts.where('startedAt').between(now - days * DAY_MS, now + 1, true, false).toArray())
+    .filter((w) => w.endedAt)
+    .sort((a, b) => b.startedAt - a.startedAt)
+  if (!workouts.length) return []
+  const wes = await db.workoutExercises.where('workoutId').anyOf(workouts.map((w) => w.id)).toArray()
+  const exs = new Map((await db.exercises.bulkGet([...new Set(wes.map((we) => we.exerciseId))])).filter(Boolean).map((e) => [e!.id, e!]))
+  const order = new Map(workouts.map((w, i) => [w.id, i]))
+  const byExercise = new Map<string, MuscleSource & { names: Map<string, number> }>()
+  for (const we of [...wes].sort((a, b) => order.get(a.workoutId)! - order.get(b.workoutId)!)) {
+    const ex = exs.get(we.exerciseId)
+    if (!ex) continue
+    const primary = ex.primaryMuscle === muscle
+    if (!primary && !ex.secondaryMuscles.includes(muscle)) continue
+    const count = (await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()).filter((x) => x.completedAt && x.setType === 'working').length
+    if (!count) continue
+    const src = byExercise.get(ex.id) ?? { exerciseId: ex.id, name: ex.name, primary, sets: 0, value: 0, workouts: [], names: new Map<string, number>() }
+    src.sets += count
+    const wName = workouts[order.get(we.workoutId)!]!.name
+    src.names.set(wName, (src.names.get(wName) ?? 0) + 1)
+    byExercise.set(ex.id, src)
+  }
+  return [...byExercise.values()]
+    .map(({ names, ...s }) => ({
+      ...s,
+      value: Math.round(((s.sets * (s.primary ? 1 : 0.5)) / weeks) * 10) / 10,
+      workouts: [...names].map(([name, count]) => ({ name, count })),
+    }))
+    .sort((a, b) => Number(b.primary) - Number(a.primary) || b.value - a.value || a.name.localeCompare(b.name, 'de'))
+}
+
 /** „heute“, „gestern“, „vor 5 Tagen“, „vor 2 Wochen“, „vor 3 Monaten“ */
 /** Kalendertage seit dem Zeitpunkt (heute = 0) */
 export function daysSince(at: number, now = Date.now()): number {

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { muscleMapStatus, rollingMuscleVolume, VOLUME_MAX, VOLUME_MIN, type MuscleMapStatus } from '@/db/stats'
+import { muscleMapStatus, muscleSources, rollingMuscleVolume, VOLUME_MAX, VOLUME_MIN, type MuscleMapStatus } from '@/db/stats'
 import type { Muscle } from '@/db/types'
 import { formatNumber } from '@/lib/format'
 import { MUSCLE_LABELS } from '@/lib/labels'
@@ -31,6 +31,8 @@ export function MuscleMap() {
   const [attentionOpen, setAttentionOpen] = useState(false)
   const [goodOpen, setGoodOpen] = useState(false)
   const data = useLiveQuery(() => rollingMuscleVolume(days), [days])
+  // Herkunft der Sätze des angetippten Muskels (welche Übungen, an welchen Trainingstagen)
+  const sources = useLiveQuery(async () => (selected ? muscleSources(selected, days) : []), [selected, days])
 
   const sets = new Map<Muscle, number>(data?.map((v) => [v.muscle, v.sets]) ?? [])
   const valueOf = (m: Muscle) => sets.get(m) ?? 0
@@ -85,6 +87,34 @@ export function MuscleMap() {
             )}
           </span>
         </div>
+
+        {selected && sources && (
+          <div className="rounded-xl bg-surface-2 px-3 py-2" aria-label={`Übungen für ${MUSCLE_LABELS[selected]}`}>
+            <div className="mb-1 flex text-[10px] font-bold tracking-wider text-muted">
+              <span className="flex-1">ÜBUNGEN FÜR {MUSCLE_LABELS[selected].toUpperCase()}</span>
+              <span>{days === 7 ? 'SÄTZE' : 'Ø / WOCHE'}</span>
+            </div>
+            {sources.length === 0 ? (
+              <p className="py-1 text-[13px] text-muted">In diesem Zeitraum hat keine Übung diesen Muskel trainiert.</p>
+            ) : (
+              <ul>
+                {sources.map((src) => (
+                  <li key={src.exerciseId} className="flex items-baseline gap-2 border-t border-border/60 py-1.5 first:border-t-0">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold">{src.name}</span>
+                      <span className="block text-[11px] text-muted">
+                        {src.workouts.map((w) => (w.count > 1 ? `${w.name} ×${w.count}` : w.name)).join(' · ')}
+                        {days !== 7 && ` · ${src.sets} ${src.sets === 1 ? 'Satz' : 'Sätze'} in 4 Wo.`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-muted">{src.primary ? 'Hauptmuskel' : 'Hilfsmuskel (½)'}</span>
+                    <span className="w-10 shrink-0 text-right text-[12px] font-bold">{formatNumber(src.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <ul aria-label="Legende" className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] text-[#c3c8d1]">
           <Legend color={STATUS.ok.fill}>Im Ziel 6–12 Sätze</Legend>

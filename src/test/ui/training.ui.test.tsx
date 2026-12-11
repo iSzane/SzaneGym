@@ -81,4 +81,80 @@ describe('Training (Oberfläche)', () => {
     await user.click(within(card).getByRole('button', { name: 'Gewicht verringern' }))
     await waitFor(() => expect(weight().value).toBe('20'))
   })
+
+  it('letzter Satz der letzten Übung abgehakt → fragt: beenden oder weiter trainieren', async () => {
+    // Trainingstag auf eine Übung mit 2 Sätzen kürzen
+    const { activePlanId } = await getSettings(db)
+    const [day] = await getDays(activePlanId!, db)
+    const [first, ...rest] = await getDayExercises(day!.id, db)
+    await db.planExercises.bulkDelete(rest.map((pe) => pe.id))
+    await db.planExercises.update(first!.id, { sets: 2, setPlans: undefined })
+
+    const { user } = await startTraining()
+    await user.click(await screen.findByRole('button', { name: 'Satz 1 erledigt' }))
+    // Nach dem ersten Satz noch keine Frage
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await user.click(await screen.findByRole('button', { name: 'Satz 2 erledigt' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Training beenden?' })
+    expect(within(sheet).getByText(/Alle Sätze erledigt/)).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Weiter trainieren' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await db.workouts.toArray())[0]?.endedAt).toBeUndefined()
+  })
+
+  it('übersprungene Sätze zählen nicht als offen; angefangene Übungen gelten als abgeschlossen', async () => {
+    const { user } = await startTraining()
+    const wes = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    const [first, second, ...others] = wes
+    // Zweite Übung: 1 Satz gemacht, dann übersprungen; alle weiteren ganz übersprungen
+    const secondSets = (await db.workoutSets.where('workoutExerciseId').equals(second!.id).toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    await db.workoutSets.update(secondSets[0]!.id, { completedAt: Date.now(), actualReps: 8, actualWeight: secondSets[0]!.targetWeight })
+    await db.workoutExercises.bulkUpdate([second!, ...others].map((we) => ({ key: we.id, changes: { skipped: true } })))
+
+    const firstSets = await db.workoutSets.where('workoutExerciseId').equals(first!.id).count()
+    for (let i = 1; i <= firstSets; i++) await user.click(await screen.findByRole('button', { name: `Satz ${i} erledigt` }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Training beenden?' })
+    expect(within(sheet).getByText(/Alle Sätze erledigt/)).toBeInTheDocument()
+    expect(within(sheet).queryByText(/offen/)).toBeNull()
+    expect(within(sheet).getByText(`${others.length} Übungen wurden übersprungen.`)).toBeInTheDocument()
+    // Fortschritt: erste und angefangene zweite Übung zählen als fertig
+    expect(screen.getByText(`2 / ${wes.length}`)).toBeInTheDocument()
+    // Angefangene, dann übersprungene Übung: orange markiert (Häkchen-Feld und Satzzahl), die fertige grün
+    const names = await db.exercises.bulkGet([first!.exerciseId, second!.exerciseId])
+    const badgeOf = (name: string) => screen.getAllByText(name).map((el) => el.closest('button')?.querySelector('span span')).find(Boolean)!
+    expect(badgeOf(names[1]!.name).className).toContain('text-warn')
+    expect(screen.getByText('1/2 Sätze').closest('span')!.className).toContain('text-warn')
+    expect(badgeOf(names[0]!.name).className).toContain('text-accent')
+    // Strang links: Status je Übung
+    expect(screen.getByRole('img', { name: `${names[0]!.name}: erledigt` })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: `${names[1]!.name}: erledigt, Sätze übersprungen` })).toBeInTheDocument()
+    expect(screen.getAllByRole('img', { name: /: übersprungen$/ })).toHaveLength(others.length)
+  })
+
+  it('angefangene Übung überspringen → bleibt beim Aufklappen orange, übersprungener Satz lässt sich gezielt wieder öffnen', async () => {
+    const { user } = await startTraining()
+    const [first] = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    const name = (await db.exercises.get(first!.exerciseId))!.name
+    await user.click(await screen.findByRole('button', { name: 'Satz 1 erledigt' }))
+    await user.click(screen.getAllByRole('button', { name: 'Übungsmenü' })[0]!)
+    await user.click(await screen.findByRole('button', { name: /Übung überspringen/ }))
+    await waitFor(async () => expect((await db.workoutExercises.get(first!.id))?.skipped).toBe(true))
+
+    // Wieder aufklappen: bleibt übersprungen und orange
+    await user.click(await screen.findByText(name))
+    const reopen = await screen.findByRole('button', { name: 'Satz 2 übersprungen – wieder öffnen' })
+    expect(reopen.className).toContain('bg-warn')
+    expect(screen.getByText('übersprungen')).toBeInTheDocument()
+    expect((await db.workoutExercises.get(first!.id))?.skipped).toBe(true)
+    expect(screen.getByRole('img', { name: `${name}: erledigt, Sätze übersprungen` })).toBeInTheDocument()
+
+    // Übersprungenen Satz doch machen
+    const card = reopen.closest('section')!
+    await user.click(reopen)
+    await waitFor(async () => expect((await db.workoutExercises.get(first!.id))?.skipped).toBeFalsy())
+    expect(await within(card).findByRole('button', { name: 'Satz 2 erledigt' })).toBeInTheDocument()
+  })
 })

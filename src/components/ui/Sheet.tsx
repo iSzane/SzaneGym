@@ -82,18 +82,21 @@ export function SheetAction({
   label,
   onClick,
   danger,
+  iconClassName = '',
 }: {
   icon: React.ComponentType<{ className?: string }>
   label: string
   onClick: () => void
   danger?: boolean
+  /** Farbe nur fürs Symbol, z. B. 'text-accent' */
+  iconClassName?: string
 }) {
   return (
     <button
       onClick={onClick}
-      className={`flex h-14 w-full items-center gap-4 rounded-xl px-2 text-left active:bg-surface-2 ${danger ? 'text-warn' : ''}`}
+      className={`flex h-14 w-full items-center gap-4 rounded-xl px-2 text-left active:bg-surface-2 ${danger ? 'text-danger' : ''}`}
     >
-      <Icon className="size-6 shrink-0" />
+      <Icon className={`size-6 shrink-0 ${iconClassName}`} />
       <span className="font-medium">{label}</span>
     </button>
   )

@@ -22,7 +22,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ConfirmSheet, Sheet, SheetAction } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
@@ -63,6 +63,7 @@ import { stepDown, stepUp } from '@/domain/machines'
 import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, type LoadKind } from '@/domain/load'
 import { e1rm } from '@/domain/progression'
 import { runAutoBackupIfDue } from '@/platform/autoBackup'
+import { estimateWorkoutEnd } from '@/domain/workoutEta'
 import { PrBadge, Trend } from './Trend'
 
 interface Row {
@@ -171,14 +172,20 @@ export function WorkoutPage() {
   if (!data) return null
   const { workout, rows, bodyweight } = data
   const unit = settings?.unit ?? 'kg'
-  const isDone = (r: Row) => r.sets.length > 0 && r.sets.every((s) => s.completedAt)
+  // Fertig: alle Sätze erledigt – oder angefangen und den Rest übersprungen (die übersprungenen Sätze zählen nicht)
+  const isDone = (r: Row) => r.sets.length > 0 && (r.sets.every((s) => s.completedAt) || (!!r.we.skipped && r.sets.some((s) => s.completedAt)))
+  // Abgeschlossen, aber mit übersprungenen Sätzen → orange statt grün
+  const isPartial = (r: Row) => !!r.we.skipped && r.sets.some((s) => s.completedAt) && r.sets.some((s) => !s.completedAt)
   const isSkipped = (r: Row) => !!r.we.skipped && !r.sets.some((s) => s.completedAt)
-  const firstOpen = rows.find((r) => !isDone(r) && !isSkipped(r))
+  const firstOpen = rows.find((r) => !isDone(r) && !r.we.skipped)
+  // Nur ganz übersprungene Übungen – angefangene gelten als abgeschlossen
   const skippedCount = rows.filter(isSkipped).length
   const openList = openIds ?? [(firstOpen ?? rows[rows.length - 1])?.we.id ?? '']
   const toggleOpen = (id: string) => {
-    // Wer eine übersprungene Übung aufklappt, will sie doch machen
-    if (!openList.includes(id) && rows.find((r) => r.we.id === id)?.we.skipped) void setExerciseSkipped(id, false)
+    // Wer eine ganz übersprungene Übung aufklappt, will sie doch machen.
+    // Angefangene bleiben übersprungen (orange) – einzelne Sätze öffnet man über ihr oranges Häkchen wieder.
+    const r = rows.find((x) => x.we.id === id)
+    if (!openList.includes(id) && r && isSkipped(r)) void setExerciseSkipped(id, false)
     setOpenIds(openList.includes(id) ? openList.filter((x) => x !== id) : [...openList, id])
   }
   const volume = rows.reduce(
@@ -191,12 +198,14 @@ export function WorkoutPage() {
             .reduce((b, s) => b + (effectiveLoad(r.kind, s.actualWeight, bodyweight) + (r.we.baseWeight ?? 0)) * (s.actualReps ?? 0), 0)),
     0,
   )
-  const openSets = rows.reduce((a, r) => a + r.sets.filter((s) => !s.completedAt).length, 0)
+  // Übersprungene Übungen sind nicht „offen“ – sie erscheinen nur als „x übersprungen“
+  const openSets = rows.reduce((a, r) => a + (r.we.skipped ? 0 : r.sets.filter((s) => !s.completedAt).length), 0)
   const doneCount = rows.filter(isDone).length
+  const estimatedEnd = estimateWorkoutEnd(workout.startedAt, rows.map((r) => ({ restSeconds: r.we.restSeconds, skipped: r.we.skipped, sets: r.sets })), now)
 
   const onExerciseFinished = (id: string) => {
     const idx = rows.findIndex((r) => r.we.id === id)
-    const next = [...rows.slice(idx + 1), ...rows.slice(0, idx)].find((r) => !isDone(r) && !isSkipped(r) && r.we.id !== id)
+    const next = [...rows.slice(idx + 1), ...rows.slice(0, idx)].find((r) => !isDone(r) && !r.we.skipped && r.we.id !== id)
     // Fertige Übung klappt zu, die nächste offene klappt auf
     setOpenIds([...openList.filter((x) => x !== id), ...(next ? [next.we.id] : [])])
     return !!next
@@ -245,7 +254,7 @@ export function WorkoutPage() {
           <div className="flex h-1.5 flex-1 gap-[3px]">
             {rows.map((r) => {
               const done = r.sets.filter((s) => s.completedAt).length
-              const cls = isDone(r) ? 'bg-accent' : done > 0 ? 'bg-accent/45' : isSkipped(r) ? 'bg-warn/50' : 'bg-surface-2'
+              const cls = isPartial(r) ? 'bg-warn' : isDone(r) ? 'bg-accent' : done > 0 ? 'bg-accent/45' : isSkipped(r) ? 'bg-warn/50' : 'bg-surface-2'
               return <span key={r.we.id} className={`flex-1 rounded-full ${cls} ${openList.includes(r.we.id) ? 'ring-1 ring-text/40' : ''}`} />
             })}
           </div>
@@ -260,6 +269,11 @@ export function WorkoutPage() {
           <div>
             <div className="text-[10px] font-bold tracking-wider text-muted">START</div>
             <div className="mt-0.5 text-lg font-bold">{formatClock(workout.startedAt)} Uhr</div>
+            {estimatedEnd && (
+              <div className="text-[11px] font-semibold text-muted" title="Geschätzt aus den offenen Sätzen und deinem Tempo">
+                Ende ca. {formatClock(estimatedEnd)}
+              </div>
+            )}
           </div>
           <div>
             <div className="text-[10px] font-bold tracking-wider text-muted">TRAININGSZEIT</div>
@@ -279,8 +293,13 @@ export function WorkoutPage() {
           onReorder={(ids) => void reorderWorkoutExercises(ids)}
           onDraggingChange={setDragging}
           className="space-y-2"
-          renderItem={({ row: r }, drag) =>
-            !dragging && openList.includes(r.we.id) ? (
+          renderItem={({ row: r }, drag) => (
+            <TrackItem
+              status={isPartial(r) ? 'partial' : isDone(r) ? 'done' : isSkipped(r) ? 'skipped' : r === firstOpen ? 'current' : 'open'}
+              last={r === rows[rows.length - 1]}
+              label={r.exercise?.name ?? 'Übung'}
+            >
+            {!dragging && openList.includes(r.we.id) ? (
               <ExerciseCard
                 key={r.we.id}
                 row={r}
@@ -288,7 +307,10 @@ export function WorkoutPage() {
                 settings={settings}
                 drag={drag}
                 onCollapse={() => toggleOpen(r.we.id)}
-                onExerciseFinished={() => onExerciseFinished(r.we.id)}
+                onExerciseFinished={() => {
+                  // Letzte Übung fertig → kurz das Häkchen zeigen, dann fragen: beenden oder weitermachen?
+                  if (!onExerciseFinished(r.we.id)) setTimeout(() => setFinishOpen(true), 400)
+                }}
                 onSkip={() => {
                   void setExerciseSkipped(r.we.id, true)
                   // Letzte offene Übung übersprungen → direkt fragen, ob das Training beendet werden soll
@@ -300,13 +322,16 @@ export function WorkoutPage() {
                 row={r}
                 index={rows.indexOf(r)}
                 done={isDone(r)}
+                partial={isPartial(r)}
                 skipped={isSkipped(r)}
                 bodyweight={bodyweight}
                 unit={unit}
                 drag={drag}
                 onOpen={() => toggleOpen(r.we.id)}
               />
-            )
+            )}
+            </TrackItem>
+          )
           }
         />
 
@@ -349,6 +374,9 @@ export function WorkoutPage() {
         <button onClick={() => void finish()} className="mb-2 h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg">
           Training beenden
         </button>
+        <button onClick={() => setFinishOpen(false)} className="mb-1 h-12 w-full rounded-xl bg-surface-2 font-semibold">
+          Weiter trainieren
+        </button>
         <button
           onClick={() => {
             setFinishOpen(false)
@@ -376,10 +404,45 @@ export function WorkoutPage() {
   )
 }
 
+type TrackStatus = 'done' | 'partial' | 'skipped' | 'current' | 'open'
+const TRACK_LABEL: Record<TrackStatus, string> = { done: 'erledigt', partial: 'erledigt, Sätze übersprungen', skipped: 'übersprungen', current: 'als Nächstes', open: 'offen' }
+
+/** Strang links neben den Übungen: Knoten mit Status, Linie bis zur nächsten Übung (grün/orange = schon geschafft) */
+function TrackItem({ status, last, label, children }: { status: TrackStatus; last: boolean; label: string; children: ReactNode }) {
+  const node =
+    status === 'done'
+      ? 'bg-accent text-bg'
+      : status === 'partial'
+        ? 'bg-warn text-bg'
+        : status === 'skipped'
+          ? 'border border-border bg-bg text-muted'
+          : status === 'current'
+            ? 'border-2 border-accent bg-bg'
+            : 'border-2 border-border bg-bg'
+  const line = status === 'done' ? 'bg-accent' : status === 'partial' ? 'bg-warn' : 'bg-border'
+  return (
+    <div className="relative pl-7">
+      {/* Linie: von der Mitte dieses Knotens bis zur Mitte des nächsten (Abstand zwischen den Karten: 8 px) */}
+      {!last && <span aria-hidden="true" className={`absolute top-[23px] -bottom-[31px] left-[9px] w-0.5 ${line}`} />}
+      <span
+        role="img"
+        aria-label={`${label}: ${TRACK_LABEL[status]}`}
+        className={`absolute top-[13px] left-0 z-[1] flex size-5 items-center justify-center rounded-full ${node}`}
+      >
+        {(status === 'done' || status === 'partial') && <Check className="size-3" strokeWidth={3.5} />}
+        {status === 'skipped' && <SkipForward className="size-2.5" />}
+        {status === 'current' && <span className="size-2 rounded-full bg-accent" />}
+      </span>
+      {children}
+    </div>
+  )
+}
+
 function CollapsedRow({
   row: r,
   index,
   done,
+  partial,
   skipped,
   bodyweight,
   unit,
@@ -389,6 +452,8 @@ function CollapsedRow({
   row: Row
   index: number
   done: boolean
+  /** Abgeschlossen, Rest-Sätze übersprungen */
+  partial: boolean
   skipped: boolean
   bodyweight: number | undefined
   unit: Settings['unit']
@@ -401,7 +466,7 @@ function CollapsedRow({
   const name = r.exercise?.name ?? '?'
   const badge = (
     <span
-      className={`flex size-[22px] shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold ${done ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-muted'}`}
+      className={`flex size-[22px] shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold ${partial ? 'bg-warn/20 text-warn' : done ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-muted'}`}
     >
       {done ? <Check className="size-3.5" strokeWidth={3} /> : skipped ? <SkipForward className="size-3.5" /> : index + 1}
     </span>
@@ -446,7 +511,7 @@ function CollapsedRow({
           <Dumbbell className="size-4" />
           {r.kind === 'time' ? '–' : `${formatNumber(Math.round(kgToDisplay(vol, unit)))} ${unit}`}
         </span>
-        <span className="flex items-center justify-end gap-1.5 font-bold text-muted">
+        <span className={`flex items-center justify-end gap-1.5 font-bold ${partial ? 'text-warn' : 'text-muted'}`} title={partial ? 'Rest-Sätze übersprungen' : undefined}>
           <Layers className="size-4" />
           {doneSets.length}/{r.sets.filter((x) => x.setType === 'working').length} Sätze
         </span>
@@ -483,7 +548,9 @@ function ExerciseCard({
   const startRest = useRestTimer((s) => s.start)
   const navigate = useNavigate()
   const untouched = sets.every((s) => !s.completedAt)
-  const active = sets.find((s) => s.id === selectedId) ?? sets.find((s) => !s.completedAt)
+  // Angefangen und Rest übersprungen: offene Sätze sind „übersprungen“ (orange abgehakt), kein aktiver Satz
+  const skippedRest = !!we.skipped && sets.some((s) => s.completedAt)
+  const active = sets.find((s) => s.id === selectedId) ?? (skippedRest ? undefined : sets.find((s) => !s.completedAt))
   const w = (kg: number | undefined) => formatLoad(kind, kg, unit)
   let workingNo = 0
 
@@ -705,6 +772,7 @@ function ExerciseCard({
           const target = kind === 'time' ? `${s.targetReps ?? '–'} s` : `${w(s.targetWeight)} × ${s.targetReps ?? '–'}`
           const done = !!s.completedAt
           const isActive = s === active
+          const skippedSet = !done && skippedRest
           // Nur was sich ggü. dem gleichen Satz vom letzten Mal geändert hat, wird eingefärbt;
           // Wdh. zählen nur bei gleichem Gewicht (mehr Gewicht mit weniger Wdh. ist keine Verschlechterung)
           const cmp = (a: number, b: number) => (a > b + 0.001 ? 'text-success' : a < b - 0.001 ? 'text-danger' : '')
@@ -718,7 +786,7 @@ function ExerciseCard({
               <div className="flex items-center gap-1 px-1 py-1.5">
                 <button
                   onClick={() => setSelectedId(isActive ? null : s.id)}
-                  disabled={done}
+                  disabled={done || skippedSet}
                   className="grid min-w-0 flex-1 grid-cols-[20px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-1 rounded-xl text-left"
                   aria-label={`Satz ${label}`}
                 >
@@ -738,16 +806,23 @@ function ExerciseCard({
                         </span>
                         {prIds.has(s.id) && <PrBadge />}
                       </>
+                    ) : skippedSet ? (
+                      <span className="text-[12px] font-semibold text-warn">übersprungen</span>
                     ) : (
                       <span className="text-muted">–</span>
                     )}
                   </span>
                 </button>
                 <button
-                  onClick={() => toggleSet(s)}
-                  className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] ${done ? (warm ? 'bg-surface-2 text-muted' : 'bg-accent text-bg') : 'border border-border text-transparent active:bg-border'}`}
-                  aria-label={done ? `Satz ${label} wieder öffnen` : `Satz ${label} erledigt`}
-                  aria-pressed={done}
+                  onClick={() => {
+                    if (!skippedSet) return toggleSet(s)
+                    // Übersprungenen Satz doch machen: Übung gilt nicht mehr als übersprungen
+                    void setExerciseSkipped(we.id, false)
+                    setSelectedId(s.id)
+                  }}
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] ${skippedSet ? 'bg-warn text-bg' : done ? (warm ? 'bg-surface-2 text-muted' : 'bg-accent text-bg') : 'border border-border text-transparent active:bg-border'}`}
+                  aria-label={skippedSet ? `Satz ${label} übersprungen – wieder öffnen` : done ? `Satz ${label} wieder öffnen` : `Satz ${label} erledigt`}
+                  aria-pressed={done || skippedSet}
                 >
                   <Check className="size-4" strokeWidth={3} />
                 </button>
@@ -806,6 +881,7 @@ function ExerciseCard({
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={exercise?.name ?? 'Übung'}>
         <SheetAction
           icon={NotebookPen}
+          iconClassName="text-suggest"
           label={we.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}
           onClick={() => {
             setMenuOpen(false)
@@ -825,6 +901,7 @@ function ExerciseCard({
         )}
         <SheetAction
           icon={Plus}
+          iconClassName="text-accent"
           label="Satz hinzufügen"
           onClick={() => {
             setMenuOpen(false)
@@ -834,6 +911,7 @@ function ExerciseCard({
         {sets.some((s) => !s.completedAt && s.setType !== 'warmup') && (
           <SheetAction
             icon={Trash2}
+            iconClassName="text-danger"
             label="Satz entfernen"
             onClick={() => {
               setMenuOpen(false)
@@ -844,6 +922,7 @@ function ExerciseCard({
         )}
         <SheetAction
           icon={Flame}
+          iconClassName="text-accent"
           label="Aufwärmsatz hinzufügen"
           onClick={() => {
             setMenuOpen(false)
@@ -853,6 +932,7 @@ function ExerciseCard({
         {sets.some((s) => !s.completedAt && s.setType === 'warmup') && (
           <SheetAction
             icon={Trash2}
+            iconClassName="text-danger"
             label="Aufwärmsatz entfernen"
             onClick={() => {
               setMenuOpen(false)
@@ -864,6 +944,7 @@ function ExerciseCard({
         {untouched && (
           <SheetAction
             icon={Repeat}
+            iconClassName="text-suggest"
             label="Übung tauschen"
             onClick={() => {
               setMenuOpen(false)
@@ -871,6 +952,15 @@ function ExerciseCard({
             }}
           />
         )}
+        <SheetAction
+          icon={SkipForward}
+          iconClassName="text-warn"
+          label="Übung überspringen"
+          onClick={() => {
+            setMenuOpen(false)
+            onSkip()
+          }}
+        />
         {untouched && (
           <SheetAction
             icon={Trash2}
@@ -882,14 +972,6 @@ function ExerciseCard({
             }}
           />
         )}
-        <SheetAction
-          icon={SkipForward}
-          label="Übung überspringen"
-          onClick={() => {
-            setMenuOpen(false)
-            onSkip()
-          }}
-        />
         {exercise?.cue && <p className="mt-3 px-2 text-sm text-muted">💡 {exercise.cue}</p>}
       </Sheet>
     </section>
