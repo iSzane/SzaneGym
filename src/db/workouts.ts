@@ -1,5 +1,5 @@
 // Live-Training (Gym-Modus) – KONZEPT.md Kap. 3.1 C. Jeder Satz wird sofort gespeichert.
-import { effectiveWeights, nearestStep } from '@/domain/machines'
+import { loadSteps, nearestStep } from '@/domain/machines'
 import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
 import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, WorkoutSet } from './types'
@@ -80,10 +80,10 @@ export function applyManualWeight(
   return { type: 'hold', weight: spec.startWeight || undefined, previousWeight: s.previousWeight, targetReps: Array.from({ length: spec.sets }, () => spec.repMin) }
 }
 
-export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<number[] | undefined> {
+export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb, kind?: LoadKind): Promise<number[] | undefined> {
   if (!machineId) return undefined
   const machine = await db.machines.get(machineId)
-  const weights = machine && effectiveWeights(machine.weights, machine.addOns)
+  const weights = machine && loadSteps(machine.weights, machine.addOns, kind === 'bodyweight')
   return weights && weights.length > 1 ? weights : undefined
 }
 
@@ -143,7 +143,7 @@ export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = def
     pes.map(async (pe, i) => {
       const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
       const ctx = await loadContext(exs[i], Date.now(), db)
-      const weightSteps = await machineWeights(pe.machineId, db)
+      const weightSteps = await machineWeights(pe.machineId, db, ctx.kind)
       let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps })
       if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last?.sets ?? [], pe.sets)
       suggestion = applyManualWeight(suggestion, pe, last?.workout.startedAt)
@@ -182,7 +182,7 @@ async function buildWorkoutExercise(
 ): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }> {
   const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
   const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
-  const weightSteps = await machineWeights(spec.machineId, db)
+  const weightSteps = await machineWeights(spec.machineId, db, ctx.kind)
   const baseWeight = (spec.machineId ? (await db.machines.get(spec.machineId))?.baseWeight : undefined) || undefined
   let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
   if ((await getSettings(db)).showSuggestions === false) suggestion = plainSuggestion(suggestion, last?.sets ?? [], spec.sets)
@@ -720,7 +720,7 @@ export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaul
     const doneCount = sessions[0].sets.length
     const ctx = await loadContext(exs[i], sessions[0].workout.startedAt, db)
     // Gleiche Stufen wie beim nächsten Trainingsstart: aktuelles Gerät der Planübung, sonst die Momentaufnahme
-    const weightSteps = (pe ? await machineWeights(pe.machineId, db) : undefined) ?? (we.weightSteps && we.weightSteps.length > 1 ? we.weightSteps : undefined)
+    const weightSteps = (pe ? await machineWeights(pe.machineId, db, ctx.kind) : undefined) ?? (we.weightSteps && we.weightSteps.length > 1 ? we.weightSteps : undefined)
     const suggestion = suggestNext(sessions[0].sets, sessions[1]?.sets ?? [], {
       ...paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
       ...(pe ? { weightStep: pe.weightStep, repMin: pe.repMin, repMax: pe.repMax } : {}),
@@ -766,7 +766,7 @@ export async function syncPlanStartWeights(exerciseIds?: string[], db: SzaneGymD
     if (!last) continue
     if (pe.startWeightSetAt && pe.startWeightSetAt > last.workout.startedAt) continue
     const ctx = await loadContext(exercise, Date.now(), db)
-    let suggestion = suggestNext(last.sets, beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps: await machineWeights(pe.machineId, db) })
+    let suggestion = suggestNext(last.sets, beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps: await machineWeights(pe.machineId, db, ctx.kind) })
     if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last.sets, pe.sets)
     const weight = suggestion.weight ?? (ctx.kind === 'bodyweight' ? 0 : undefined)
     if (weight == null) continue

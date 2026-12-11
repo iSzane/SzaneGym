@@ -9,7 +9,7 @@ import { removePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
-import { effectiveWeights, nearestStep, stackMove } from '@/domain/machines'
+import { loadSteps, nearestStep, stackMove } from '@/domain/machines'
 import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
 
 const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
@@ -39,7 +39,8 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   const weightStepDisplay = displayStep(pe.weightStep || 2.5, unit)
   // Gerät mit Stufen: −/+ springen auf die echten Stufen (inkl. Zusatzstifte)
   const machine = pe.machineId ? data.machines.find((m) => m.id === pe.machineId) : undefined
-  const machineStack = machine && !isBodyweight && !time ? effectiveWeights(machine.weights, machine.addOns).map((w) => kgToDisplay(w, unit)) : undefined
+  // Körpergewicht am Gerät = Unterstützung (negativ, siehe loadSteps)
+  const machineStack = machine && !time ? loadSteps(machine.weights, machine.addOns, isBodyweight).map((w) => kgToDisplay(w, unit)) : undefined
   const stack = machineStack && machineStack.length > 1 ? machineStack : undefined
   // Vorschlag beim „Festlegen“: 20 kg bzw. 45 lbs – am Gerät die nächstliegende Stufe
   const defaultWeight = () => displayToKg(stack ? nearestStep(stack, unit === 'kg' ? 20 : 45) : unit === 'kg' ? 20 : 45, unit)

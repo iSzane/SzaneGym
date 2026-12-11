@@ -248,11 +248,12 @@ describe('Scheiben-Geräte im Katalog', () => {
 })
 
 describe('Plate-Loaded-Stufen 400 kg', () => {
-  it('Bench Press, Rows und Multipresse sind zertifiziert mit 10/20er-Stufen bis 400 kg', () => {
+  it('Bench Press und Rows bis 400 kg, Multipresse bis 300 kg (10/20er-Stufen, zertifiziert)', () => {
     const get = (k: string) => BUNDLED_CATALOG.machines.find((m) => m.key === k)!
     expect([get('hs_pl_iso_bench_press').weights?.length, get('hs_pl_iso_bench_press').weights?.[0]]).toEqual([40, 10])
     for (const k of ['hs_pl_iso_row', 'hs_pl_iso_low_row']) expect([get(k).weights?.length, get(k).weights?.[0], get(k).weights?.at(-1), get(k).certified]).toEqual([20, 20, 400, true])
-    expect(get('multipresse').weights?.at(-1)).toBe(400)
+    // Multipresse laut Aufkleber: 6 × 25 kg je Seite = 300 kg, Stange 9 kg
+    expect([get('multipresse').weights?.at(-1), get('multipresse').baseWeight]).toEqual([300, 9])
   })
 })
 

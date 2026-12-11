@@ -95,3 +95,27 @@ describe('+/− am Gerät (stackMove)', () => {
     expect(stackMove([40], 20, -1, 2.5)).toBe(17.5)
   })
 })
+
+import { loadSteps } from './machines'
+
+describe('Unterstützungs-Maschine (Dip/Klimmzug)', () => {
+  const stack = [5, 12, 19, 26, 33, 40, 47, 54, 61, 68, 75, 82]
+  it('bei Körpergewicht: negative Stufen plus 0 (ohne Unterstützung)', () => {
+    const steps = loadSteps(stack, undefined, true)
+    expect(steps.slice(0, 2)).toEqual([-82, -75])
+    expect(steps.slice(-3)).toEqual([-12, -5, 0])
+    expect(loadSteps(stack, undefined, false)).toEqual(stack)
+    // Zusatzgewichte 2,5 + 5 ergeben Zwischenstufen
+    expect(loadSteps(stack, [2.5, 5], true)).toContain(-14.5)
+  })
+  it('Progression: weniger Unterstützung, leichter = mehr Unterstützung, immer auf echten Stufen', () => {
+    const p: ProgressionParams = { sets: 2, repMin: 6, repMax: 10, targetRir: 1, weightStep: 2.5, trigger: 'majority', weightSteps: loadSteps(stack, undefined, true), loadOffset: 80 }
+    expect(suggestNext([{ weight: -26, reps: 10 }, { weight: -26, reps: 10 }], [], p)).toMatchObject({ type: 'weight_up', weight: -19 })
+    expect(suggestNext([{ weight: -5, reps: 10 }, { weight: -5, reps: 10 }], [], p)).toMatchObject({ type: 'weight_up', weight: 0 })
+    const below = [{ weight: -26, reps: 4 }, { weight: -26, reps: 4 }]
+    expect(suggestNext(below, below, p)).toMatchObject({ type: 'weight_down', weight: -33 })
+    // Altes Gewicht ohne Gerät (−20) wird auf die nächste Stufe gesetzt
+    expect(suggestNext([{ weight: -20, reps: 8 }, { weight: -20, reps: 8 }], [], p)).toMatchObject({ type: 'reps_up', weight: -19 })
+    expect(suggestNext([], [], { ...p, startWeight: -20 })).toMatchObject({ type: 'first', weight: -19 })
+  })
+})

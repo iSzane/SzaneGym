@@ -70,7 +70,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const stack = p.weightSteps && p.weightSteps.length > 1 ? p.weightSteps : undefined
   if (last.length === 0) {
     // Startgewicht auf eine echte Gerätestufe setzen
-    const start = p.startWeight != null && p.startWeight > 0 && stack ? nearestStep(stack, p.startWeight) : p.startWeight
+    const start = p.startWeight != null && p.startWeight !== 0 && stack ? nearestStep(stack, p.startWeight) : p.startWeight
     return { type: 'first', weight: start, targetReps: fill(p.sets, p.repMin) }
   }
 
@@ -87,7 +87,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const repStep = p.repStep ?? 1
   const load = (w: number) => w + (p.loadOffset ?? 0)
   // Gewicht halten: am Gerät auf eine echte Stufe (z. B. Gerät erst nachträglich zugeordnet, 20 kg gibt es dort nicht)
-  const keep = stack && weight > 0 ? nearestStep(stack, weight) : weight
+  const keep = stack && weight !== 0 ? nearestStep(stack, weight) : weight
   const reason: SuggestionReason = {
     weight,
     reps,
@@ -147,7 +147,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
  */
 function lighter(weight: number, step: number, stack: number[] | undefined): number {
   // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
-  if (weight < 0) return round(weight - step)
+  if (weight < 0) return (stack && stepDown(stack, weight)) ?? round(weight - step)
   if (stack) {
     const below = stack.filter((w) => w <= weight * 0.95 + 1e-9 && w < weight - 1e-9)
     return below.length ? below[below.length - 1]! : stepDown(stack, weight)!

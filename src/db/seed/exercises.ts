@@ -6,7 +6,7 @@ import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
  * Bei Änderungen SEED_VERSION erhöhen – dann werden die eingebauten Übungen beim nächsten Start aktualisiert.
  * Schlüssel (`key`) NIE ändern: Sie werden in geteilten Plänen zur Zuordnung benutzt.
  */
-export const SEED_VERSION = 7
+export const SEED_VERSION = 8
 
 type Def = [
   key: string,
@@ -36,6 +36,7 @@ const DEFS: Def[] = [
 
   // Rücken – Latissimus
   ['lat_pulldown', 'Latzug (breit)', 'lats', ['biceps', 'upper_back'], 'cable', 'compound', true, 'Oben volle Dehnung, Ellbogen Richtung Hüfte ziehen.'],
+  ['high_row_machine', 'High Row (Maschine)', 'lats', ['upper_back', 'biceps'], 'machine', 'compound', false, 'Brust ans Polster, Ellbogen schräg nach unten-hinten ziehen, oben voll strecken.'],
   ['lat_pulldown_neutral', 'Latzug (eng, neutraler Griff)', 'lats', ['biceps', 'upper_back'], 'cable', 'compound', true, 'Enger Neutralgriff, Brust raus.'],
   ['pull_up', 'Klimmzüge', 'lats', ['biceps', 'upper_back'], 'bodyweight', 'compound', true, 'Aus dem toten Hang, Brust zur Stange.', 'reps'],
   ['cable_pullover', 'Lat-Pullover (Kabel)', 'lats', [], 'cable', 'isolation', false, 'Arme fast gestreckt, Bewegung aus der Schulter.'],
@@ -74,6 +75,7 @@ const DEFS: Def[] = [
   ['overhead_cable_extension', 'Überkopf-Trizepsdrücken (Kabel)', 'triceps', [], 'cable', 'isolation', true, 'Arme über dem Kopf – langer Trizepskopf in Dehnung.'],
   ['overhead_dumbbell_extension', 'Überkopf-Trizepsdrücken (Kurzhantel)', 'triceps', [], 'dumbbell', 'isolation', true, 'Sitzend, Kurzhantel tief hinter den Kopf.'],
   ['skull_crusher', 'Skull Crusher (SZ-Stange)', 'triceps', [], 'ez_bar', 'isolation', true, 'Stange hinter den Kopf führen, Ellbogen stabil.'],
+  ['triceps_extension_machine', 'Trizepsdrücken (Maschine)', 'triceps', [], 'machine', 'isolation', false, 'Ellbogen fest aufs Polster, nur der Unterarm bewegt sich, unten voll strecken.'],
   ['triceps_pushdown', 'Pushdowns (Kabel)', 'triceps', [], 'cable', 'isolation', false, 'Ellbogen am Körper, unten voll strecken.'],
 
   // Quadrizeps
@@ -108,6 +110,7 @@ const DEFS: Def[] = [
   ['wrist_curl', 'Handgelenk-Curls (Kurzhantel)', 'forearms', [], 'dumbbell', 'isolation', false, 'Unterarm auf der Bank auflegen, Hantel aus dem Handgelenk heben und kontrolliert absenken.'],
 
   // Bauch
+  ['machine_crunch', 'Crunch (Maschine)', 'abs', [], 'machine', 'isolation', false, 'Oberkörper einrollen statt aus der Hüfte ziehen, unten kurz halten.'],
   ['cable_crunch', 'Kabel-Crunches', 'abs', [], 'cable', 'isolation', true, 'Wirbelsäule einrollen, Hüfte bleibt fix.'],
   ['hanging_leg_raise', 'Hängendes Beinheben', 'abs', [], 'bodyweight', 'isolation', true, 'Becken einrollen, ohne Schwung.', 'reps'],
   ['ab_wheel', 'Ab-Wheel', 'abs', [], 'bodyweight', 'isolation', false, 'Rumpf fest, kein Hohlkreuz.', 'reps'],

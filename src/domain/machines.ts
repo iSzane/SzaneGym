@@ -74,6 +74,16 @@ export function parseAddOns(text: string): number[] {
 }
 
 /** Alle einstellbaren Gewichte: Platten plus jede Summe der Zusatzgewichte (2,5 + 2,5 → +0 / +2,5 / +5) */
+/**
+ * Einstellbare Gewichte so, wie die Übung sie zählt. Bei Körpergewichtsübungen ist ein Gerätestapel
+ * eine Unterstützung (Dip-/Klimmzug-Maschine): mehr Platten = leichter, also negativ (−82 … −5) plus 0 = ohne Unterstützung.
+ */
+export function loadSteps(weights: number[], addOns: number[] | undefined, bodyweight: boolean): number[] {
+  const all = effectiveWeights(weights, addOns)
+  if (!bodyweight || all.length === 0) return all
+  return [...all.map((w) => -w).reverse(), 0]
+}
+
 export function effectiveWeights(weights: number[], addOns: number[] | undefined): number[] {
   if (!addOns?.length) return weights
   let sums = [0]
