@@ -7,6 +7,7 @@ import { ensureSeed } from './db/seed'
 import { ensureDefaultPlan } from './domain/templates'
 import { requestPersistentStorage } from './platform'
 import { runAutoBackupIfDue } from './platform/autoBackup'
+import { syncPlanStartWeights } from './db/workouts'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -31,6 +32,8 @@ async function start() {
   )
   // Android: alle 7 Tage still eine Sicherung in Dokumente/SzaneGym
   void runAutoBackupIfDue(db)
+  // Gewichte im Plan auf den aktuellen Stand bringen (ältere Versionen haben sie nicht mitwachsen lassen)
+  void syncPlanStartWeights(undefined, db)
 }
 
 void start()

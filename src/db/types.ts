@@ -81,8 +81,13 @@ export interface PlanExercise {
   repMax: number
   targetRir: number
   restSeconds: number
-  /** Startgewicht in kg – bei Körpergewichtsübungen Zusatz (+) bzw. Unterstützung (−) */
+  /**
+   * Gewicht fürs nächste Training in kg (bei Körpergewicht Zusatz + bzw. Unterstützung −).
+   * Wächst nach jedem Training mit; von Hand geändert gilt es fürs nächste Training (siehe startWeightSetAt).
+   */
   startWeight?: number
+  /** Zeitpunkt, an dem das Gewicht von Hand eingestellt wurde – neuer als das letzte Training = gilt fürs nächste */
+  startWeightSetAt?: number
   weightStep: number
   progressionTrigger: ProgressionTrigger
   notes: string

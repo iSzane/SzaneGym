@@ -84,7 +84,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         </Tile>
         </>)}
         {!time && !perSet && (
-          <Tile label={isBodyweight ? `Zusatz / Unterst. (${unit})` : `Startgewicht (${unit})`}>
+          <Tile label={isBodyweight ? `Zusatz / Unterst. (${unit})` : `Gewicht (${unit})`}>
             {pe.startWeight == null ? (
               <button
                 className="h-8 w-full rounded-lg bg-border text-sm font-semibold"
@@ -92,7 +92,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                   isBodyweight
                     ? // Ohne Gewichtsschritt gäbe es keine Steigerung der Zusatzlast/Unterstützung
                       set({ startWeight: 0, weightStep: pe.weightStep || 2.5 })
-                    : set({ startWeight: defaultWeight() })
+                    : set({ startWeight: defaultWeight(), startWeightSetAt: Date.now() })
                 }
               >
                 Festlegen
@@ -103,10 +103,10 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                 step={weightStepDisplay}
                 min={kgToDisplay(minWeight(kind), unit)}
                 max={1000}
-                label="Startgewicht"
+                label="Gewicht"
                 decimal
                 stack={stack}
-                onChange={(v) => set({ startWeight: displayToKg(v, unit) })}
+                onChange={(v) => set({ startWeight: displayToKg(v, unit), startWeightSetAt: Date.now() })}
               />
             )}
           </Tile>
