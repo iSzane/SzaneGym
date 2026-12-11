@@ -112,6 +112,9 @@ describe('Training (Oberfläche)', () => {
     const secondSets = (await db.workoutSets.where('workoutExerciseId').equals(second!.id).toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
     await db.workoutSets.update(secondSets[0]!.id, { completedAt: Date.now(), actualReps: 8, actualWeight: secondSets[0]!.targetWeight })
     await db.workoutExercises.bulkUpdate([second!, ...others].map((we) => ({ key: we.id, changes: { skipped: true } })))
+    // Erst weiter, wenn die Oberfläche die Änderungen zeigt (auf langsamen Rechnern sonst zu früh geklickt)
+    await waitFor(() => expect(screen.getAllByText('Übersprungen')).toHaveLength(others.length))
+    await waitFor(() => expect(screen.getAllByRole('img', { name: /: erledigt, Sätze übersprungen$/ })).toHaveLength(1))
 
     const firstSets = await db.workoutSets.where('workoutExerciseId').equals(first!.id).count()
     for (let i = 1; i <= firstSets; i++) await user.click(await screen.findByRole('button', { name: `Satz ${i} erledigt` }))
