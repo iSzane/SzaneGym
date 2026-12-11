@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateStack, normalizeWeights, parseWeights, stepDown, stepUp, typicalStep } from './machines'
+import { generateStack, normalizeWeights, parseWeights, stackMove, stepDown, stepUp, typicalStep } from './machines'
 import { suggestNext, type ProgressionParams } from './progression'
 
 describe('Gewichtsstufen', () => {
@@ -75,5 +75,23 @@ describe('Zusatzgewichte', () => {
     expect(effectiveWeights([10, 15, 20], [2.5, 2.5])).toEqual([10, 12.5, 15, 17.5, 20, 22.5, 25])
     expect(effectiveWeights([32, 39], [2.5, 2.5])).toEqual([32, 34.5, 37, 39, 41.5, 44])
     expect(effectiveWeights([10, 20], undefined)).toEqual([10, 20])
+  })
+})
+
+describe('+/− am Gerät (stackMove)', () => {
+  const stack = [5, 12, 19, 26]
+  it('springt auf die nächste Stufe, auch von einem Zwischengewicht', () => {
+    expect(stackMove(stack, 12, 1, 2.5)).toBe(19)
+    expect(stackMove(stack, 12, -1, 2.5)).toBe(5)
+    expect(stackMove(stack, 15, 1, 2.5)).toBe(19)
+    expect(stackMove(stack, 15, -1, 2.5)).toBe(12)
+  })
+  it('an den Enden gibt es keine weitere Stufe', () => {
+    expect(stackMove(stack, 26, 1, 2.5)).toBeUndefined()
+    expect(stackMove(stack, 5, -1, 2.5)).toBeUndefined()
+  })
+  it('ohne Stufen: freier Schritt', () => {
+    expect(stackMove(undefined, 20, 1, 2.5)).toBe(22.5)
+    expect(stackMove([40], 20, -1, 2.5)).toBe(17.5)
   })
 })

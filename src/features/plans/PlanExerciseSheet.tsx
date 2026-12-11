@@ -9,6 +9,7 @@ import { removePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
+import { effectiveWeights, nearestStep, stackMove } from '@/domain/machines'
 import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
 
 const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
@@ -36,6 +37,12 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   const time = kind === 'time'
   const isBodyweight = kind === 'bodyweight'
   const weightStepDisplay = displayStep(pe.weightStep || 2.5, unit)
+  // Gerät mit Stufen: −/+ springen auf die echten Stufen (inkl. Zusatzstifte)
+  const machine = pe.machineId ? data.machines.find((m) => m.id === pe.machineId) : undefined
+  const machineStack = machine && !isBodyweight && !time ? effectiveWeights(machine.weights, machine.addOns).map((w) => kgToDisplay(w, unit)) : undefined
+  const stack = machineStack && machineStack.length > 1 ? machineStack : undefined
+  // Vorschlag beim „Festlegen“: 20 kg bzw. 45 lbs – am Gerät die nächstliegende Stufe
+  const defaultWeight = () => displayToKg(stack ? nearestStep(stack, unit === 'kg' ? 20 : 45) : unit === 'kg' ? 20 : 45, unit)
   const plans = pe.setPlans
   const perSet = !!plans
   // Einzelne Sätze speichern; Satzzahl und Wdh.-Bereich der Übung folgen den Einzelvorgaben
@@ -85,7 +92,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                   isBodyweight
                     ? // Ohne Gewichtsschritt gäbe es keine Steigerung der Zusatzlast/Unterstützung
                       set({ startWeight: 0, weightStep: pe.weightStep || 2.5 })
-                    : set({ startWeight: displayToKg(unit === 'kg' ? 20 : 45, unit) })
+                    : set({ startWeight: defaultWeight() })
                 }
               >
                 Festlegen
@@ -98,6 +105,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                 max={1000}
                 label="Startgewicht"
                 decimal
+                stack={stack}
                 onChange={(v) => set({ startWeight: displayToKg(v, unit) })}
               />
             )}
@@ -154,7 +162,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                     {p.weight == null ? (
                       <button
                         className="h-8 w-full rounded-lg bg-border text-sm font-semibold"
-                        onClick={() => changeSet(i, { weight: pe.startWeight ?? (isBodyweight ? 0 : displayToKg(unit === 'kg' ? 20 : 45, unit)) })}
+                        onClick={() => changeSet(i, { weight: pe.startWeight ?? (isBodyweight ? 0 : defaultWeight()) })}
                       >
                         Automatisch – festlegen
                       </button>
@@ -168,6 +176,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                             max={1000}
                             label={`Satz ${i + 1} Gewicht`}
                             decimal
+                            stack={stack}
                             onChange={(v) => changeSet(i, { weight: displayToKg(v, unit) })}
                           />
                         </div>
@@ -284,6 +293,7 @@ function MiniStepper({
   format,
   decimal = false,
   label,
+  stack,
 }: {
   value: number
   onChange: (v: number) => void
@@ -294,12 +304,16 @@ function MiniStepper({
   format?: (v: number) => string
   decimal?: boolean
   label: string
+  /** Gerätestufen (Anzeige-Einheit): −/+ springen von Stufe zu Stufe */
+  stack?: number[]
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100))
+  const down = stackMove(stack, value, -1, step)
+  const up = stackMove(stack, value, 1, step)
   const btn = 'flex size-8 items-center justify-center rounded-[9px] bg-border text-lg active:bg-muted/40 disabled:opacity-30'
   return (
     <div className="flex items-center justify-between tabular-nums" role="group" aria-label={label}>
-      <button type="button" className={btn} disabled={value <= min} aria-label={`${label} verringern`} onClick={() => onChange(clamp(value - step))}>
+      <button type="button" className={btn} disabled={value <= min || down == null} aria-label={`${label} verringern`} onClick={() => down != null && onChange(clamp(down))}>
         −
       </button>
       {format ? (
@@ -307,7 +321,7 @@ function MiniStepper({
       ) : (
         <NumberInput label={label} value={value} min={min} max={max} decimal={decimal} onChange={onChange} className="mx-1 h-8 text-lg font-extrabold" />
       )}
-      <button type="button" className={btn} disabled={value >= max} aria-label={`${label} erhöhen`} onClick={() => onChange(clamp(value + step))}>
+      <button type="button" className={btn} disabled={value >= max || up == null} aria-label={`${label} erhöhen`} onClick={() => up != null && onChange(clamp(up))}>
         +
       </button>
     </div>

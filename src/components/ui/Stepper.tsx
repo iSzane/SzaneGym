@@ -1,4 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
+import { stackMove } from '@/domain/machines'
 import { NumberInput } from './NumberInput'
 
 interface Props {
@@ -11,11 +12,15 @@ interface Props {
   decimal?: boolean
   label: string
   size?: 'md' | 'lg'
+  /** Gerätestufen (in der Anzeige-Einheit): −/+ springen von Stufe zu Stufe */
+  stack?: number[]
 }
 
 /** Große −/+ Bedienung – die Zahl selbst kann man antippen und per Tastatur eingeben */
-export function Stepper({ value, onChange, step = 1, min = 0, max = 999, decimal = false, label, size = 'md' }: Props) {
+export function Stepper({ value, onChange, step = 1, min = 0, max = 999, decimal = false, label, size = 'md', stack }: Props) {
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100))
+  const down = stackMove(stack, value, -1, step)
+  const up = stackMove(stack, value, 1, step)
   const btn = size === 'lg' ? 'size-14' : 'size-11'
   return (
     <div className="flex items-center gap-1" role="group" aria-label={label}>
@@ -23,8 +28,8 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = 999, decimal
         type="button"
         className={`${btn} flex items-center justify-center rounded-xl bg-surface-2 active:bg-border disabled:opacity-30`}
         aria-label={`${label} verringern`}
-        disabled={value <= min}
-        onClick={() => onChange(clamp(value - step))}
+        disabled={value <= min || down == null}
+        onClick={() => down != null && onChange(clamp(down))}
       >
         <Minus className="size-5" />
       </button>
@@ -41,8 +46,8 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = 999, decimal
         type="button"
         className={`${btn} flex items-center justify-center rounded-xl bg-surface-2 active:bg-border disabled:opacity-30`}
         aria-label={`${label} erhöhen`}
-        disabled={value >= max}
-        onClick={() => onChange(clamp(value + step))}
+        disabled={value >= max || up == null}
+        onClick={() => up != null && onChange(clamp(up))}
       >
         <Plus className="size-5" />
       </button>

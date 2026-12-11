@@ -377,6 +377,7 @@ function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: E
               min={kgToDisplay(minWeight(kind), unit)}
               max={1000}
               decimal
+              stack={kind === 'weight' ? editing?.we.weightSteps?.map((w) => kgToDisplay(w, unit)) : undefined}
               onChange={(v) => setWeight(displayToKg(v, unit))}
             />
           </div>

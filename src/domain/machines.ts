@@ -37,6 +37,15 @@ export function stepDown(weights: number[], weight: number): number | undefined 
   return below.length ? below[below.length - 1] : undefined
 }
 
+/**
+ * +/− an einem Gerät: nächste Stufe nach oben bzw. unten; ohne Stufen (weniger als 2) der freie Schritt.
+ * undefined = es gibt in diese Richtung keine Stufe mehr (Taste deaktivieren).
+ */
+export function stackMove(stack: number[] | undefined, value: number, dir: 1 | -1, step: number): number | undefined {
+  if (stack && stack.length > 1) return dir > 0 ? stepUp(stack, value) : stepDown(stack, value)
+  return round(value + dir * step)
+}
+
 /** Nächstliegende Stufe (bei Gleichstand die leichtere) */
 export function nearestStep(weights: number[], weight: number): number {
   return weights.reduce((best, w) => (Math.abs(w - weight) < Math.abs(best - weight) - 1e-9 ? w : best), weights[0]!)
