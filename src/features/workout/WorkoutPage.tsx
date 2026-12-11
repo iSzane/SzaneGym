@@ -613,7 +613,8 @@ function ExerciseCard({
     setSelectedId(null)
     // Nur korrigiert: keine neue Pause, nicht zur nächsten Übung springen
     if (wasDone) return
-    const remaining = sets.filter((s) => !s.completedAt && s.id !== set.id)
+    // Aus der Datenbank lesen: bei schnellem Abhaken ist der vorige Haken in `sets` evtl. noch nicht angekommen
+    const remaining = (await getExerciseSets(we.id)).filter((s) => !s.completedAt)
     if (settings?.showRestTimer) startRest(set.setType === 'warmup' ? 60 : (we.restSeconds ?? 120))
     if (remaining.length === 0) onExerciseFinished()
   }
