@@ -83,7 +83,9 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const dropped = last.some((s) => s.weight < weight)
   // Steigern geht auch bei Unterstützung (−20 → −17,5) – nur ohne jedes Gewicht (reines Körpergewicht) nicht
   // Mit Gerät: nur steigern, wenn es eine höhere Stufe gibt
-  const canAddWeight = p.weightStep > 0 && weight !== 0 && (!stack || stepUp(stack, weight) != null)
+  // Gewichtsübung (kein Körpergewicht, keine Halteübung): auch von 0 kg aus steigerbar (z. B. leere Stange nicht mitgezählt)
+  const weightKind = p.loadOffset == null && p.repStep == null
+  const canAddWeight = p.weightStep > 0 && (weight !== 0 || (weightKind && !stack)) && (!stack || stepUp(stack, weight) != null)
   const repStep = p.repStep ?? 1
   const load = (w: number) => w + (p.loadOffset ?? 0)
   // Gewicht halten: am Gerät auf eine echte Stufe (z. B. Gerät erst nachträglich zugeordnet, 20 kg gibt es dort nicht)
@@ -126,9 +128,10 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
   const prevBelow =
     beforeLast.some((s) => s.weight === weight && s.reps < p.repMin)
   // Leichter geht auch auf der höchsten Gerätestufe – entscheidend ist nur, ob es eine tiefere Stufe gibt
-  const canLower = weight !== 0 && (stack ? stepDown(stack, weight) != null : p.weightStep > 0)
+  // Gewichtsübungen gehen nie auf 0 kg – sonst gäbe es danach kein Gewicht mehr zum Steigern
+  const canLower = weight !== 0 && (stack ? stepDown(stack, weight) != null : p.weightStep > 0 && (!weightKind || weight - p.weightStep > 1e-9))
   if (prevBelow && canLower) {
-    const next = lighter(weight, p.weightStep, stack)
+    const next = lighter(weight, p.weightStep, stack, weightKind)
     return { type: 'weight_down', weight: next, previousWeight: weight, targetReps: fill(p.sets, p.repMin), reason }
   }
 
@@ -145,7 +148,7 @@ export function suggestNext(last: PerformedSet[], beforeLast: PerformedSet[], p:
  * Leichteres Gewicht nach zwei Trainings unter dem Minimum: rund 5 % weniger, mindestens ein Schritt,
  * immer auf einem Gewicht, das sich auch einstellen lässt (Gerätestufe bzw. ganze Schritte vom bisherigen Gewicht).
  */
-function lighter(weight: number, step: number, stack: number[] | undefined): number {
+function lighter(weight: number, step: number, stack: number[] | undefined, weightKind = false): number {
   // Bei Unterstützung (negativ) heißt „leichter“: mehr Unterstützung
   if (weight < 0) return (stack && stepDown(stack, weight)) ?? round(weight - step)
   if (stack) {
@@ -153,7 +156,7 @@ function lighter(weight: number, step: number, stack: number[] | undefined): num
     return below.length ? below[below.length - 1]! : stepDown(stack, weight)!
   }
   const steps = Math.max(1, Math.ceil((weight * 0.05) / step - 1e-9))
-  return round(Math.max(0, weight - steps * step))
+  return round(Math.max(weightKind ? step : 0, weight - steps * step))
 }
 
 /** Vorschlag verworfen (z. B. nächstes Gewicht existiert nicht): Wdh. über das Maximum hinaus steigern. */

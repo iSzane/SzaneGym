@@ -55,7 +55,15 @@ export function WorkoutDetailPage() {
     const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
     const body = await db.bodyEntries.toArray()
     const bw = bodyweightAt(body, summary.workout.startedAt)
-    const records = new Set((await db.personalRecords.toArray()).map((r) => r.workoutSetId))
+    // Rekord-Abzeichen: die erste Zeile je Übung und Art ist nur die Basis (erstes Training), kein echter Rekord
+    const allRecords = (await db.personalRecords.toArray()).sort((x, y) => x.achievedAt - y.achievedAt)
+    const seenRecord = new Set<string>()
+    const records = new Set<string>()
+    for (const rec of allRecords) {
+      const k = `${rec.exerciseId}:${rec.type}`
+      if (seenRecord.has(k)) records.add(rec.workoutSetId)
+      else seenRecord.add(k)
+    }
     const rows = await Promise.all(
       wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })).map(async (p) => {
         const r = await p

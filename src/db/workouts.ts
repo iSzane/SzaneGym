@@ -33,12 +33,20 @@ export async function exerciseHistory(
     .sort((a, b) => byId.get(b.workoutId)!.startedAt - byId.get(a.workoutId)!.startedAt)
   const result: ExerciseSession[] = []
   for (const we of relevant) {
-    // Trainings ohne erledigten Arbeitssatz (z. B. nur Aufwärmsätze) zählen nicht – das Limit gilt erst danach
-    if (result.length >= (opts.limit ?? Infinity)) break
     const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).sortBy('orderIndex'))
       .filter((s) => s.completedAt && s.setType === 'working' && s.actualReps != null)
       .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir }))
-    if (sets.length) result.push({ workout: byId.get(we.workoutId)!, sets })
+    if (!sets.length) continue
+    // Kommt die Übung in einem Training mehrfach vor, ist das trotzdem EIN Training (Sätze in Reihenfolge der Übungen)
+    const same = result.find((r) => r.workout.id === we.workoutId)
+    if (same) {
+      const sorted = relevant.filter((x) => x.workoutId === we.workoutId).sort((a, b) => a.orderIndex - b.orderIndex)
+      same.sets = sorted[0]?.id === we.id ? [...sets, ...same.sets] : [...same.sets, ...sets]
+      continue
+    }
+    // Trainings ohne erledigten Arbeitssatz (z. B. nur Aufwärmsätze) zählen nicht – das Limit gilt erst danach
+    if (result.length >= (opts.limit ?? Infinity)) break
+    result.push({ workout: byId.get(we.workoutId)!, sets })
   }
   return result
 }
@@ -276,8 +284,18 @@ async function specForExercise(exercise: Exercise, db: SzaneGymDB): Promise<Exer
   return defaultPlanExercise(exercise, db)
 }
 
-/** Startet ein Training für den Tag – läuft schon eins, wird dieses zurückgegeben. */
-export async function startWorkout(planDayId: string, db: SzaneGymDB = defaultDb): Promise<Workout> {
+let starting: Promise<Workout> | null = null
+
+/**
+ * Startet ein Training für den Tag – läuft schon eins, wird dieses zurückgegeben.
+ * Doppeltes Antippen startet trotzdem nur ein Training (laufender Start wird geteilt, Prüfung erneut beim Schreiben).
+ */
+export function startWorkout(planDayId: string, db: SzaneGymDB = defaultDb): Promise<Workout> {
+  if (!starting) starting = startWorkoutOnce(planDayId, db).finally(() => (starting = null))
+  return starting
+}
+
+async function startWorkoutOnce(planDayId: string, db: SzaneGymDB): Promise<Workout> {
   const running = await getRunningWorkout(db)
   if (running) return running
   const day = await db.planDays.get(planDayId)
@@ -293,12 +311,15 @@ export async function startWorkout(planDayId: string, db: SzaneGymDB = defaultDb
     sets.push(...built.sets)
   }
 
-  await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async () => {
+  return db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async () => {
+    // Inzwischen anderswo gestartet (z. B. zweites Fenster)? Dann das laufende nehmen
+    const other = await db.workouts.filter((w) => w.endedAt == null).first()
+    if (other) return other
     await db.workouts.add(workout)
     await db.workoutExercises.bulkAdd(wes)
     await db.workoutSets.bulkAdd(sets)
+    return workout
   })
-  return workout
 }
 
 /** Übung spontan ans Ende des laufenden Trainings hängen. */
@@ -382,12 +403,13 @@ export async function completeSet(setId: string, input: SetInput, db: SzaneGymDB
       // Korrektur eines erledigten Satzes behält den ursprünglichen Zeitpunkt
       completedAt: set.completedAt ?? Date.now(),
     })
-    // Gewicht geändert → für die folgenden offenen Sätze übernehmen
-    if (input.weight != null && input.weight !== set.targetWeight) {
+    // Gewicht eines Arbeitssatzes geändert → für die folgenden offenen Arbeitssätze übernehmen.
+    // Aufwärmsätze haben eigene, steigende Gewichte – ihre Änderung wirkt sich auf nichts anderes aus.
+    if (set.setType !== 'warmup' && input.weight != null && input.weight !== set.targetWeight) {
       const later = await db.workoutSets.where('workoutExerciseId').equals(set.workoutExerciseId).toArray()
       await Promise.all(
         later
-          .filter((s) => s.orderIndex > set.orderIndex && !s.completedAt)
+          .filter((s) => s.orderIndex > set.orderIndex && !s.completedAt && s.setType !== 'warmup')
           .map((s) => db.workoutSets.update(s.id, { targetWeight: input.weight })),
       )
     }
@@ -572,6 +594,9 @@ export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultD
 async function finishWorkoutTx(workoutId: string, db: SzaneGymDB, feedback: WorkoutFeedback): Promise<FinishResult | null> {
   return db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets, db.personalRecords, db.exercises, db.bodyEntries], async () => {
     const workout = await db.workouts.get(workoutId)
+    if (!workout) return null
+    // Schon beendet (z. B. doppelt auf „Beenden“ getippt): nichts mehr verändern
+    if (workout.endedAt) return { workoutId, newRecords: 0 }
     const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
     let completed = 0
     let planned = 0

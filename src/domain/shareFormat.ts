@@ -175,13 +175,25 @@ export function encodePlanCode(file: PlanFile): string {
 export function decodePlanCode(text: string): unknown {
   const idx = text.indexOf(CODE_PREFIX)
   if (idx < 0) throw new ImportError('Kein SzaneGym-Code gefunden.')
-  const payload = text.slice(idx + CODE_PREFIX.length).replace(/\s+/g, '').match(/^[A-Za-z0-9_-]+/)?.[0]
-  if (!payload) throw new ImportError('Der Code ist leer oder unvollständig.')
-  try {
-    return JSON.parse(strFromU8(gunzipSync(base64UrlToBytes(payload))))
-  } catch {
-    throw new ImportError('Der Code ist beschädigt oder unvollständig. Bitte die ganze Nachricht kopieren.')
+  // Der Code kann durch Umbrüche zerteilt sein, und danach kann noch Text stehen („Viel Spaß“):
+  // Stücke aus Code-Zeichen nacheinander anhängen, bis sich ein gültiger Plan ergibt (längste passende Fassung).
+  const rest = text.slice(idx + CODE_PREFIX.length)
+  const pieces: string[] = []
+  for (const token of rest.split(/\s+/)) {
+    const m = token.match(/^[A-Za-z0-9_-]+/)?.[0]
+    if (!m) break
+    pieces.push(m)
+    if (m.length < token.length) break
   }
+  if (pieces.length === 0) throw new ImportError('Der Code ist leer oder unvollständig.')
+  for (let n = pieces.length; n >= 1; n--) {
+    try {
+      return JSON.parse(strFromU8(gunzipSync(base64UrlToBytes(pieces.slice(0, n).join('')))))
+    } catch {
+      /* kürzer versuchen */
+    }
+  }
+  throw new ImportError('Der Code ist beschädigt oder unvollständig. Bitte die ganze Nachricht kopieren.')
 }
 
 // ---------- Lesbarer Text ----------

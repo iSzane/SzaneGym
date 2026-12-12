@@ -87,6 +87,16 @@ describe('Code', () => {
     expect(parseImport(msg)).toEqual(file)
   })
 
+  it('findet den Code auch mit Umbrüchen UND Text in der nächsten Zeile', async () => {
+    const { db, plan } = await senderWithPlan()
+    const file = await exportPlan(plan.id, { includeWeights: false }, db)
+    const code = encodePlanCode(file)
+    expect(parseImport(`${code.slice(0, 50)}\n${code.slice(50)}\nViel Spass beim Training`)).toEqual(file)
+    expect(parseImport(`${code}\nGruss`)).toEqual(file)
+    expect(parseImport(`${code}\nTop`)).toEqual(file)
+    expect(parseImport(`${code}\nViel Glück!`)).toEqual(file)
+  })
+
   it('meldet beschädigte Codes verständlich', () => {
     expect(() => parseImport('SZANEGYM:abc')).toThrow(ImportError)
     expect(() => parseImport('Hallo')).toThrow('Kein SzaneGym-Code gefunden.')

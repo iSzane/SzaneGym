@@ -3,7 +3,9 @@ import { freshDb } from '@/test/testDb'
 import { createPlanFromTemplate } from '@/domain/templates'
 import { getDays, getDayExercises, nextPlanDay, updatePlanExercise } from './plans'
 import {
+  addExerciseToWorkout,
   completeSet,
+  exerciseHistory,
   dismissSuggestion,
   acceptSuggestion,
   discardWorkout,
@@ -150,5 +152,56 @@ describe('Kurzlabel', () => {
     expect(dayShortLabel('Brust Bizeps')).toBe('BB')
     expect(dayLabel({ name: 'Arm Tag', shortLabel: 'ARM' })).toBe('ARM')
     expect(dayLabel({ name: 'Arm Tag', shortLabel: ' ' })).toBe('AT')
+  })
+})
+
+describe('Robustheit im Training', () => {
+  it('ein geändertes Aufwärmgewicht verändert die Arbeitssätze nicht', async () => {
+    const { db, day, pe } = await setup()
+    await updatePlanExercise(pe.id, { startWeight: 80, warmupSets: 2 }, db)
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const before = await getExerciseSets(we!.id, db)
+    await completeSet(before[0]!.id, { weight: 30, reps: 10 }, db)
+    const after = await getExerciseSets(we!.id, db)
+    expect(after[1]!.targetWeight).toBe(before[1]!.targetWeight)
+    expect(after.filter((s) => s.setType === 'working').every((s) => s.targetWeight === 80)).toBe(true)
+  })
+
+  it('ein geändertes Arbeitsgewicht gilt für die folgenden Arbeitssätze', async () => {
+    const { db, day, pe } = await setup()
+    await updatePlanExercise(pe.id, { startWeight: 80, warmupSets: 1 }, db)
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const sets = await getExerciseSets(we!.id, db)
+    await completeSet(sets[1]!.id, { weight: 75, reps: 8 }, db)
+    expect((await getExerciseSets(we!.id, db)).filter((s) => s.setType === 'working').map((s) => s.targetWeight)).toEqual([80, 75, 75])
+  })
+
+  it('doppeltes Antippen von „Training starten“ startet nur ein Training', async () => {
+    const { db, day } = await setup()
+    const [a, b] = await Promise.all([startWorkout(day.id, db), startWorkout(day.id, db)])
+    expect(a.id).toBe(b.id)
+    expect(await db.workouts.filter((x) => !x.endedAt).count()).toBe(1)
+  })
+
+  it('doppeltes Beenden verändert das Training nicht mehr', async () => {
+    const { db, day } = await setup()
+    const { workout } = await doWorkout(db, day.id, [8, 8, 8])
+    const first = await db.workouts.get(workout.id)
+    expect(await finishWorkout(workout.id, db)).toEqual({ workoutId: workout.id, newRecords: 0 })
+    expect(await db.workouts.get(workout.id)).toEqual(first)
+  })
+
+  it('dieselbe Übung zweimal in einem Training zählt als EIN Training', async () => {
+    const { db, day, pe } = await setup()
+    const w = await startWorkout(day.id, db)
+    await addExerciseToWorkout(w.id, pe.exerciseId, db)
+    const wes = (await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')).filter((x) => x.exerciseId === pe.exerciseId)
+    for (const we of wes) for (const s of await getExerciseSets(we.id, db)) await completeSet(s.id, { weight: 45, reps: 5 }, db)
+    await finishWorkout(w.id, db)
+    const history = await exerciseHistory(pe.exerciseId, db)
+    expect(history).toHaveLength(1)
+    expect(history[0]!.sets.length).toBeGreaterThan(3)
   })
 })

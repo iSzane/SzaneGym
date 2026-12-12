@@ -10,13 +10,15 @@ interface Props {
   /** Kommazahlen erlauben (Gewicht) */
   decimal?: boolean
   className?: string
+  /** onChange auch melden, wenn der eingegebene Wert gleich bleibt (z. B. bewusst „0“ eingetragen) */
+  reportSame?: boolean
 }
 
 /**
  * Zahl, die man antippen und per Tastatur überschreiben kann (Komma oder Punkt).
  * Übernommen wird beim Verlassen des Felds bzw. mit „Fertig/Enter“; ungültige Eingaben fallen auf den alten Wert zurück.
  */
-export function NumberInput({ value, onChange, label, min = 0, max = 9999, decimal = false, className = '' }: Props) {
+export function NumberInput({ value, onChange, label, min = 0, max = 9999, decimal = false, className = '', reportSame = false }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   // Ändert sich der Wert von außen (z. B. per +/−), verwerfen wir einen alten Entwurf
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Wert von außen geändert → Entwurf verwerfen
@@ -29,7 +31,7 @@ export function NumberInput({ value, onChange, label, min = 0, max = 9999, decim
     if (draft.trim() === '' || !Number.isFinite(n)) return
     const rounded = decimal ? Math.round(n * 100) / 100 : Math.round(n)
     const clamped = Math.min(max, Math.max(min, rounded))
-    if (clamped !== value) onChange(clamped)
+    if (clamped !== value || reportSame) onChange(clamped)
   }
 
   return (

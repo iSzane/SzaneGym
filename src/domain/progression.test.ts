@@ -160,3 +160,20 @@ describe('Gerät nachträglich zugeordnet', () => {
     expect(suggestNext(sets(20, 10, 10), [], p({ sets: 2, repMin: 8, repMax: 10, weightSteps: cable })).weight).toBe(21.25)
   })
 })
+
+describe('Gewichtsübungen fallen nie auf 0 kg', () => {
+  it('senkt nicht unter einen Gewichtsschritt', () => {
+    const r = suggestNext(sets(2.5, 5), sets(2.5, 5), p({ sets: 1 }))
+    expect(r.type).toBe('hold')
+    expect(r.weight).toBe(2.5)
+    expect(suggestNext(sets(5, 5), sets(5, 5), p({ sets: 1 })).weight).toBe(2.5)
+  })
+  it('steigert auch von 0 kg aus (statt endlos Wiederholungen)', () => {
+    const r = suggestNext(sets(0, 12, 12, 12), [], p())
+    expect(r.type).toBe('weight_up')
+    expect(r.weight).toBe(2.5)
+  })
+  it('reines Körpergewicht bleibt bei Wiederholungen', () => {
+    expect(suggestNext(sets(0, 12, 12, 12), [], p({ loadOffset: 80 })).type).toBe('reps_up')
+  })
+})

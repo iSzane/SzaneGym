@@ -602,6 +602,12 @@ function ExerciseCard({
   }
 
   const onComplete = async (set: WorkoutSet, weight: number | undefined, reps: number, rir: number | undefined) => {
+    // Gewichtsübung ohne eingetragenes Gewicht: nicht still mit 0 kg speichern – das verfälscht alle späteren Vorschläge
+    if (kind === 'weight' && set.setType !== 'warmup' && weight == null) {
+      toast('Trag zuerst das Gewicht ein (0 geht auch).')
+      setSelectedId(set.id)
+      return
+    }
     const wasDone = !!set.completedAt
     // Rekord schon beim Abhaken melden (die Übung klappt nach dem letzten Satz ggf. gleich zu)
     const wouldBePr =
@@ -999,7 +1005,13 @@ function ActiveSetRow({
   inputMode: Settings['inputMode']
   valuesRef: { current: { weight: number | undefined; reps: number; rir: number | undefined } }
 }) {
-  const [weight, setWeight] = useState(set.actualWeight ?? set.targetWeight ?? 0)
+  const [weight, setWeightState] = useState(set.actualWeight ?? set.targetWeight ?? 0)
+  // Noch kein Gewicht bekannt (erstes Mal, kein Vorschlag): erst nach einer Eingabe gilt der Wert – auch eine bewusste 0
+  const [weightSet, setWeightSet] = useState(set.actualWeight != null || set.targetWeight != null)
+  const setWeight = (v: number) => {
+    setWeightSet(true)
+    setWeightState(v)
+  }
   const [reps, setReps] = useState(set.actualReps ?? set.targetReps ?? 8)
   const [rir, setRir] = useState<number | undefined>(set.rir)
   const minDisplay = kgToDisplay(minWeight(kind), unit)
@@ -1013,7 +1025,7 @@ function ActiveSetRow({
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [])
 
-  valuesRef.current = { weight: kind === 'time' ? undefined : weight, reps, rir }
+  valuesRef.current = { weight: kind === 'time' || (kind === 'weight' && !weightSet) ? undefined : weight, reps, rir }
   // Gerät mit Stufen: +/− springt nur zwischen echten Stufen; am Ende des Stacks bleibt das Gewicht stehen
   const realStack = stack && stack.length > 1 ? stack : undefined
   const stackOr = (move: (w: number[], x: number) => number | undefined, edge: string, free: number): number => {
@@ -1042,6 +1054,7 @@ function ActiveSetRow({
                 max={1000}
                 value={display}
                 onChange={(v) => setWeight(displayToKg(v, unit))}
+                reportSame={kind === 'weight'}
                 className="h-7 w-16 text-xl font-extrabold"
               />
               {kind === 'bodyweight' ? (

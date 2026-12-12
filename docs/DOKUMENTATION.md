@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.37.1, 12.12.2026 |
-| **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages) |
+| **Stand** | Version 0.37.2, 12.12.2026 |
+| **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
 
@@ -74,7 +74,7 @@ SzaneGym ist eine Trainings-App für Krafttraining im Fitnessstudio. Man legt Tr
 | Kompression | **fflate** | gzip für Plan-Codes (WhatsApp-tauglicher Text) |
 | Drag & Drop | **@dnd-kit** | Sortieren von Tagen, Übungen und Übungen im Training |
 | Native Brücke | **Capacitor 9** | Android-Hülle, Plugins: App, Clipboard, Filesystem, Share |
-| PWA | **vite-plugin-pwa** (Workbox) | Service Worker, Offline-Cache, Web-App-Manifest, Update-Hinweis |
+| PWA (iPhone) | **vite-plugin-pwa** (Workbox) | Service Worker, Offline-Cache, Web-App-Manifest, Update-Hinweis – Details in [8.3](#83-iphone-lösung-web-app-pwa-im-detail) |
 | PDF | eigener minimaler PDF-Schreiber (`src/domain/pdf.ts`) | Berichte ohne Bibliothek, offline |
 
 ### Entwicklung und Build
@@ -227,9 +227,9 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
 
 #### Start (`startWorkout`)
 
-1. Läuft schon ein Training, wird dieses zurückgegeben (es kann immer nur eines laufen).
+1. Läuft schon ein Training, wird dieses zurückgegeben (es kann immer nur eines laufen). Doppeltes Antippen von „Training starten“ teilt sich denselben Startvorgang, und beim Schreiben wird noch einmal geprüft, ob inzwischen ein Training läuft.
 2. Für jede Planübung des Tages (`buildWorkoutExercise`):
-   1. **Historie laden:** die letzten zwei abgeschlossenen Trainings dieser Übung, nur erledigte Arbeitssätze. Trainings, in denen nur Aufwärmsätze gemacht wurden, zählen nicht.
+   1. **Historie laden:** die letzten zwei abgeschlossenen Trainings dieser Übung, nur erledigte Arbeitssätze. Trainings, in denen nur Aufwärmsätze gemacht wurden, zählen nicht. Kommt die Übung in einem Training mehrfach vor, gilt das als **ein** Training (alle Sätze zusammen).
    2. **Übungsart und Körpergewicht** bestimmen (siehe 5.4).
    3. **Gerätestufen** laden, falls der Planübung ein Gerät zugeordnet ist (siehe 5.3).
    4. **Vorschlag berechnen** mit `suggestNext` (siehe 5.2).
@@ -243,7 +243,8 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
 
 | Aktion | Verhalten |
 |---|---|
-| Satz abhaken (`completeSet`) | speichert Gewicht, Wdh., optional RIR und den Zeitpunkt. Wurde das Gewicht geändert, übernehmen **alle folgenden offenen Sätze** dieses Gewicht. Eine Korrektur behält den ursprünglichen Zeitpunkt. |
+| Satz abhaken (`completeSet`) | speichert Gewicht, Wdh., optional RIR und den Zeitpunkt. Wurde das Gewicht eines **Arbeitssatzes** geändert, übernehmen alle folgenden offenen Arbeitssätze dieses Gewicht; Aufwärmsätze haben eigene Gewichte und wirken sich auf nichts anderes aus. Eine Korrektur behält den ursprünglichen Zeitpunkt. |
+| Gewicht fehlt | Bei Gewichtsübungen ohne bekanntes Gewicht (erstes Mal, kein Vorschlag) lässt sich ein Arbeitssatz erst abhaken, wenn ein Gewicht eingetragen ist – auch eine bewusste 0. So landet kein stilles „0 kg“ im Verlauf, das alle späteren Vorschläge verfälschen würde. |
 | Satz wieder öffnen | Haken entfernen, Satz bearbeitbar |
 | Satz / Aufwärmsatz hinzufügen | neuer Satz übernimmt Gewicht und Wdh. des letzten; Aufwärmsatz wird passend berechnet und vorne eingefügt |
 | Vorschlag annehmen / verwerfen | Annehmen setzt Vorschlagsgewicht und Ziel-Wdh. auf alle offenen Arbeitssätze. Verwerfen: gleiches Gewicht wie zuletzt, je Satz eine Wdh. mehr als zuletzt. Offene Aufwärmsätze werden jeweils neu berechnet. |
@@ -262,6 +263,7 @@ Ist die letzte Übung fertig (oder die letzte offene übersprungen), fragt die A
 
 In einer Transaktion:
 
+0. Ist das Training schon beendet (z. B. doppelt auf „Beenden“ getippt), passiert nichts mehr.
 1. **Offene Sätze werden gelöscht**, Übungen ohne einen einzigen erledigten Satz ebenfalls.
 2. Die Zahl der geplanten Sätze wird gespeichert (für „x/y Sätze“ in der Historie).
 3. **Rekorde** werden je Übung aktualisiert (siehe 5.8).
@@ -336,7 +338,8 @@ Die Regel ist für alle Übungen gleich:
 - **Jeder geplante Arbeitssatz** muss das Wdh.-Maximum erreicht haben.
 - **Fehlende Sätze zählen als nicht geschafft.** Wer von 3 geplanten Sätzen nur 2 macht, steigert nicht – ein Gewicht wird erst „eingearbeitet“.
 - **Ein abgespeckter Satz** (ein Satz mit weniger als dem maßgeblichen Gewicht) zählt als nicht geschafft.
-- Gesteigert werden kann nur, wenn es ein Gewicht zum Steigern gibt: Gewichtsschritt > 0, Gewicht ≠ 0 (reines Körpergewicht hat nichts zum Steigern) und am Gerät eine höhere Stufe.
+- Gesteigert werden kann nur, wenn es ein Gewicht zum Steigern gibt: Gewichtsschritt > 0, am Gerät eine höhere Stufe, und bei Körpergewichtsübungen ein Gewicht ≠ 0 (reines Körpergewicht hat nichts zum Steigern). Gewichtsübungen lassen sich auch von 0 kg aus steigern.
+- Auf der höchsten Gerätestufe steigen stattdessen die Wiederholungen weiter, auch über das Maximum hinaus.
 
 > Die frühere Einstellung „Mehrheit / erster Satz“ (`progressionTrigger`) wird aus Kompatibilitätsgründen noch gespeichert, aber nicht mehr ausgewertet.
 
@@ -392,6 +395,7 @@ Lag man **zwei Trainings in Folge mit diesem Gewicht** unter dem Minimum, ist da
 
 - Freie Gewichte: **rund 5 % weniger, mindestens ein Schritt**, immer in ganzen Schritten vom bisherigen Gewicht.
   Anzahl Schritte = max(1, aufrunden(5 % vom Gewicht / Schritt)).
+  Gewichtsübungen gehen dabei **nie unter einen Gewichtsschritt** (also nie auf 0 kg); liegt das Gewicht schon dort, bleibt es beim Halten.
 - Gerät: die höchste Stufe, die höchstens 95 % des Gewichts ist; gibt es keine, die nächste tiefere Stufe.
 - Unterstützung (negatives Gewicht): mehr Unterstützung, also eine Stufe/einen Schritt weiter ins Negative.
 - Ziel = repMin in jedem Satz.
@@ -521,7 +525,7 @@ Zwei Rekordarten je Übung:
 
 - Gezählt werden nur **erledigte Arbeitssätze** mit Wdh. und Last > 0; Halteübungen haben keine Rekorde.
 - Gespeichert wird ein **Verlauf**: Jede Verbesserung ist eine neue Zeile mit Verweis auf den Satz.
-- **Das erste Training einer Übung ist kein Rekord**, es wird aber als Basis gespeichert.
+- **Das erste Training einer Übung ist kein Rekord**, es wird aber als Basis gespeichert. Weder die Kennzahlen noch das „PR“-Abzeichen in der Trainingsansicht zählen diese Basis.
 - Nach Korrekturen oder Löschen werden die Rekorde der Übung **chronologisch aus allen Trainings neu aufgebaut** (`rebuildRecords`) – so kann ein früheres Training wieder Rekordhalter werden.
 
 ---
@@ -692,7 +696,7 @@ Format `szanegym.plan`, Version 1 (`src/domain/shareFormat.ts`):
 | Weg | Beschreibung |
 |---|---|
 | **Datei** `.szanegym` | JSON-Datei über das Teilen-Menü |
-| **Code** | `SZANEGYM:` + gzip-komprimiertes JSON in Base64url – passt in eine WhatsApp-Nachricht; wird auch erkannt, wenn er in längerem Text steckt oder Umbrüche enthält |
+| **Code** | `SZANEGYM:` + gzip-komprimiertes JSON in Base64url – passt in eine WhatsApp-Nachricht; wird auch erkannt, wenn er in längerem Text steckt, Umbrüche enthält oder danach noch Text folgt (die App probiert die längste gültige Fassung) |
 | **Lesbarer Text** | Plan als Klartext |
 | **PDF** | Plan als Dokument (wird vorab erzeugt, damit das Teilen auf dem iPhone direkt im Tipp startet) |
 
@@ -770,12 +774,90 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `android:sync` führt Typprüfung, Produktions-Build und `cap sync` aus und kopiert die Web-Dateien ins Android-Projekt.
 
-### 8.3 iPhone-Web-App (PWA)
+### 8.3 iPhone-Lösung: Web-App (PWA) im Detail
 
-- Web-App-Manifest: Vollbild (`standalone`), Hochformat, Sprache Deutsch, Icons inklusive „maskable“.
-- Workbox speichert alle App-Dateien vor; Navigation fällt offline auf `index.html` zurück.
-- Installation: Link in Safari → Teilen → „Zum Home-Bildschirm“.
-- Updates kommen automatisch, sobald Internet da ist.
+#### Warum eine Web-App statt einer App-Store-App?
+
+Eine native iPhone-App bräuchte einen Mac, ein kostenpflichtiges Apple-Entwicklerkonto (99 €/Jahr) und den Weg über den App Store oder TestFlight. Eine **Progressive Web App (PWA)** braucht nichts davon: Safari kann jede Webseite als App auf den Home-Bildschirm legen. Mit Manifest, Service Worker und lokaler Datenbank verhält sie sich dann wie eine installierte App – Vollbild, eigenes Icon, offline lauffähig. Kosten: 0 €.
+
+Der Code ist **derselbe wie in der Android-App**. Unterschiede gibt es nur beim Basis-Pfad, beim Service Worker und in der Plattform-Schicht (`src/platform/`).
+
+#### Bausteine
+
+```
+┌─────────────────────────────── iPhone ───────────────────────────────┐
+│  Home-Bildschirm-Icon (apple-touch-icon)                             │
+│        │ Start im Vollbild (eigener Web-App-Kontext, nicht Safari)   │
+│        ▼                                                              │
+│  Service Worker (sw.js, Workbox) ──► Cache: alle App-Dateien          │
+│        │  liefert index.html, JS, CSS, Schrift, Icons – auch offline  │
+│        ▼                                                              │
+│  React-App  ──►  Dexie  ──►  IndexedDB (Trainingsdaten, lokal)        │
+└───────────────────────────────────────────────────────────────────────┘
+         ▲ nur bei Internet: neue Version / Gerätekatalog
+         │
+   GitHub Pages: https://<benutzer>.github.io/SzaneGym/
+         ▲
+   GitHub Actions (bei Versions-Tag v*): Lint → Tests → Build → Veröffentlichen
+```
+
+| Baustein | Datei / Ort | Aufgabe |
+|---|---|---|
+| **Basis-Pfad** | `VITE_BASE=/SzaneGym/` beim Build | GitHub Pages liefert die App unter `/SzaneGym/` aus. Vite schreibt alle Pfade in `index.html` und im Code auf diesen Pfad um; React Router übernimmt ihn als `basename`. Die Android-App nutzt `/`. |
+| **Web-App-Manifest** | `manifest.webmanifest` (von vite-plugin-pwa erzeugt) | Name, `start_url`/`scope` = `/SzaneGym/`, `display: standalone` (ohne Browser-Leisten), Hochformat, Farben, Icons |
+| **iOS-Meta-Tags** | `index.html` | `apple-mobile-web-app-capable` (Vollbild), `apple-mobile-web-app-status-bar-style: black-translucent` (App läuft unter die Statusleiste), `apple-mobile-web-app-title`, `viewport-fit=cover` |
+| **Home-Bildschirm-Icon** | `apple-touch-icon-180x180.png` | iOS nimmt für den Home-Bildschirm dieses Icon (nicht die Manifest-Icons); randlos, iOS rundet die Ecken selbst ab |
+| **Sichere Ränder** | CSS-Klassen `pt-safe` / `pb-safe` mit `env(safe-area-inset-*)` | Inhalt rutscht nicht unter Notch/Dynamic Island und Home-Leiste |
+| **Service Worker** | `sw.js` + Workbox (Modus `generateSW`) | speichert beim ersten Besuch **alle App-Dateien** (derzeit 23 Dateien, ca. 1,1 MB) mit Prüfsummen vor und liefert sie danach aus dem Cache |
+| **Navigations-Fallback** | Workbox `NavigationRoute` → `/SzaneGym/index.html` | jeder Pfad (z. B. `/SzaneGym/plans/…`) öffnet offline die App, der Router zeigt dann die richtige Seite |
+| **SPA-Fallback online** | `404.html` = Kopie von `index.html` | GitHub Pages kennt keine Umleitungen; unbekannte Pfade bekommen so trotzdem die App |
+| **Update-Hinweis** | `src/app/UpdatePrompt.tsx` | registriert den Service Worker – **nur im Browser**, nie in der Android-App – und zeigt „Neue Version verfügbar – Neu laden“ |
+| **Datenbank** | IndexedDB über Dexie | alle Trainingsdaten, genau wie auf Android |
+
+#### Lebenszyklus
+
+**1. Erstinstallation**
+1. Link in Safari öffnen. Die App startet, der Service Worker installiert sich und lädt alle Dateien in den Cache.
+2. Teilen → „Zum Home-Bildschirm“. iOS legt das Icon an und merkt sich Name und Start-Pfad.
+3. Ab jetzt startet die App vom Icon im Vollbild – als **eigener Web-App-Kontext**, getrennt von Safari.
+
+**2. Normaler Start (auch offline)**
+- Der Service Worker beantwortet alle Anfragen aus dem Cache. Netz ist nicht nötig.
+- `requestPersistentStorage()` bittet darum, den Speicher als dauerhaft zu behandeln. Der Status steht in den Einstellungen unter „Dauerhafter Speicher“.
+
+**3. Update**
+1. Beim Ausrollen (Versions-Tag) veröffentlicht GitHub Actions einen neuen Build mit neuem `sw.js` (neue Prüfsummen).
+2. Startet der Nutzer die App mit Internet, vergleicht der Browser `sw.js`. Ist es neu, lädt der neue Service Worker im Hintergrund alle geänderten Dateien und **wartet** (`registerType: 'prompt'`).
+3. Die App zeigt „Neue Version verfügbar“. „Neu laden“ aktiviert den neuen Service Worker und lädt die Seite neu; „Später“ lässt die alte Version weiterlaufen.
+4. Beim ersten Start der neuen Version laufen `ensureSeed` (neue eingebaute Übungen) und `syncPlanStartWeights` auf den **vorhandenen** Daten. Darum müssen alle Datenänderungen abwärtskompatibel und nicht-destruktiv sein (siehe 10.).
+
+#### Datenhaltung auf dem iPhone
+
+- Die Daten liegen in der **IndexedDB des Home-Bildschirm-Kontexts**. Safari-Tabs mit derselben Adresse haben einen **getrennten** Speicher: Daten, die man im Safari-Tab eingibt, sind in der Home-Bildschirm-App nicht zu sehen und umgekehrt.
+- **Wird das Icon vom Home-Bildschirm gelöscht, löscht iOS die Daten.** Das ist der wichtigste Grund für regelmäßige Backups.
+- Safaris automatische Löschung von Webseiten-Daten nach längerer Nichtnutzung gilt für Home-Bildschirm-Apps nach Apples Angaben nicht; der dauerhafte Speicher wird zusätzlich angefragt.
+- Kein Server: Ein Gerätewechsel geht nur über eine Backup-Datei.
+
+#### Einschränkungen von iOS und wie die App damit umgeht
+
+| Einschränkung | Lösung in SzaneGym |
+|---|---|
+| Keine Dateien im Hintergrund schreiben | keine automatische Sicherung; stattdessen **Erinnerung nach 7 Tagen** auf der Startseite; Backup über das Teilen-Menü (z. B. „In Dateien sichern“) |
+| `navigator.share()` nur direkt nach einem Tippen erlaubt | Inhalte (Plan-Datei, Code, Text, PDF) werden **vorab** berechnet, damit das Teilen sofort im Tipp startet. Lehnt Safari trotzdem ab (z. B. weil das Backup erst zusammengebaut werden musste), wartet die fertige Datei in einem Fenster mit „Teilen“ und „Herunterladen“ (`ShareRetryHost`) – ein neues Tippen ist eine frische Geste. |
+| Keine Registrierung als „Öffnen mit …“-Ziel | Import per **Code einfügen** (Zwischenablage) oder **Datei wählen** (Dateien-App, z. B. aus WhatsApp „In Dateien sichern“) |
+| Zwischenablage lesen fragt jedes Mal nach | „Einfügen“ ist eine bewusste Aktion; Text kann auch von Hand eingefügt werden |
+| Keine Hintergrund-Ausführung | der Pausentimer speichert nur den **Endzeitpunkt** und stimmt nach Rückkehr in die App sofort wieder; einen Ton im Hintergrund gibt es nicht |
+| Bildschirm geht aus | Screen Wake Lock API, wo iOS sie unterstützt; nach Rückkehr in die App wird sie neu angefordert, sonst passiert nichts |
+| Home-Bildschirm-Icon wird nicht aktualisiert | iOS übernimmt das Icon nur beim Hinzufügen. Ein neues Icon käme nur durch Löschen und neu Hinzufügen – das löscht aber die Daten (siehe oben) und wird deshalb nicht empfohlen. |
+| Erkennung iPhone/iPad | `platformKind()` prüft den User-Agent; iPads mit Desktop-Kennung werden über Touch-Punkte erkannt |
+
+#### Lokal testen
+
+```powershell
+$env:VITE_BASE='/SzaneGym/'; npm run build; npm run preview
+```
+
+In Git Bash zusätzlich `MSYS_NO_PATHCONV=1` setzen, sonst wird `/SzaneGym/` in einen Windows-Pfad umgeschrieben. Der Service Worker läuft nur im Produktions-Build, nicht im Entwicklungsserver.
 
 ### 8.4 Auslieferung (Release-Prozess)
 
@@ -811,7 +893,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **29 Testdateien, 217 Tests**.
+- Stand: **29 Testdateien, 226 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 
