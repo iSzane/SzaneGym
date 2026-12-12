@@ -28,7 +28,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { BackLine, CalvesLine, ChestLine, CoreLine, GlutesLine, LegsLine, ShouldersLine, UpperBodyLine } from './bodyLineIcons'
+import { BackLine, CalvesLine, ChestLine, CoreLine, GlutesLine, LegSideLine, LegsLine, ShouldersLine, UpperBodyLine } from './bodyLineIcons'
 
 /**
  * Symbole für Trainingstage. Körper: Linien-Symbole im lucide-Stil (siehe bodyLineIcons.tsx). Dazu allgemeine Symbole für Stil und Ziel des Tags. Schlüssel nie umbenennen –
@@ -62,6 +62,7 @@ export const DAY_ICON_GROUPS: DayIconGroup[] = [
       { key: 'line_shoulders', label: 'Schultern', Icon: ShouldersLine },
       { key: 'line_core', label: 'Bauch', Icon: CoreLine },
       { key: 'line_legs', label: 'Beine', Icon: LegsLine },
+      { key: 'line_leg', label: 'Bein', Icon: LegSideLine },
       { key: 'line_glutes', label: 'Po', Icon: GlutesLine },
       { key: 'line_calves', label: 'Waden', Icon: CalvesLine },
       { key: 'line_upper', label: 'Oberkörper', Icon: UpperBodyLine },

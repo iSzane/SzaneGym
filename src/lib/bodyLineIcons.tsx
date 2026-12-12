@@ -106,3 +106,13 @@ export function UpperBodyLine({ className }: P) {
     </LineIcon>
   )
 }
+
+/** Bein: einzelnes Bein von der Seite (Gegenstück zum Bizeps-Arm) – Oberschenkel waagerecht, Unterschenkel mit Wade, Fuß */
+export function LegSideLine({ className }: P) {
+  return (
+    <LineIcon className={className}>
+      <path d="M20.5 2.5C16 2.3 10 3 7 4.6 5 5.7 4.2 7.6 4.6 9.6c.4 2.9 0 6.2-1 9-1.3.5-2 1.2-1.7 2 .2.6.9.8 1.6.8l5.1-.4c0-1.4.3-2.6.7-3.8C10.4 15.4 12.1 13.1 11 10.4c.7.6 1.6.8 2.5.6C17.9 11.4 21.8 9.9 22.5 7Z" />
+      <path d="M7.2 8.2c2.7-1.9 5.9-3 9.3-3.3" />
+    </LineIcon>
+  )
+}

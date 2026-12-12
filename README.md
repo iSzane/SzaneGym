@@ -1,6 +1,6 @@
 # SzaneGym
 
-Offline-Gym-App für Android (Capacitor-APK) und iPhone (PWA) aus einer Codebasis. Konzept: [KONZEPT.md](KONZEPT.md)
+Offline-Gym-App für Android (Capacitor-APK) und iPhone (PWA) aus einer Codebasis. Konzept: [KONZEPT.md](KONZEPT.md) · Technische Dokumentation: [docs/DOKUMENTATION.md](docs/DOKUMENTATION.md)
 
 ## Voraussetzungen
 
