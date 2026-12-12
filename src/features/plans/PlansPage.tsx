@@ -7,8 +7,9 @@ import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
 import { createPlan, getDayExercises, getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
-import { DAY_MS, dayLabel, daysSince, recencyClass, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
-import { DEFAULT_LABEL_COLOR, labelStyle } from '@/lib/labelColors'
+import { DAY_MS, daysSince, recencyClass, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
+import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
+import { DayBadge } from '@/components/DayBadge'
 import { formatDelta } from '@/features/workout/formatStats'
 import { ShareSheet } from '../share/ShareSheet'
 
@@ -133,9 +134,7 @@ export function PlansPage() {
                     to={`/plans/${a.plan.id}/days/${d.id}`}
                     className="flex items-center gap-2.5 border-t border-surface-2 px-0.5 py-2.5 active:bg-surface-2/40"
                   >
-                    <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] text-[11px] font-extrabold" style={labelStyle(d.labelColor)}>
-                      {dayLabel(d)}
-                    </span>
+                    <DayBadge day={d} size={30} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm font-semibold" style={{ color: d.labelColor ?? DEFAULT_LABEL_COLOR }}>
                         {d.name}

@@ -67,6 +67,8 @@ export interface PlanDay {
   shortLabel?: string
   /** Schriftfarbe des Kürzels (Hex, z. B. #60a5fa) – leer = Standard-Grün */
   labelColor?: string
+  /** Symbol für den Fokus des Tags (Schlüssel aus dem Symbolkatalog, z. B. „push“) */
+  icon?: string
   orderIndex: number
 }
 

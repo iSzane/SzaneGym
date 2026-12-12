@@ -10,6 +10,7 @@ import { db } from '@/db/db'
 import { addDay, deletePlan, duplicatePlan, getDayExercises, getDays, renamePlan, reorderDays, setActivePlan } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
+import { DayBadge } from '@/components/DayBadge'
 import { NameSheet } from './NameSheet'
 import { PlanCoverage } from './PlanCoverage'
 import { ShareSheet } from '../share/ShareSheet'
@@ -85,7 +86,8 @@ export function PlanDetailPage() {
               renderItem={(d, handle) => (
                 <div className="flex items-center rounded-2xl bg-surface pr-2">
                   {handle}
-                  <Link to={`/plans/${plan.id}/days/${d.id}`} className="flex min-w-0 flex-1 items-center gap-2 py-3">
+                  <Link to={`/plans/${plan.id}/days/${d.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 py-3">
+                    <DayBadge day={d} size={36} />
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold" style={{ color: d.labelColor ?? DEFAULT_LABEL_COLOR }}>
                         {d.name}

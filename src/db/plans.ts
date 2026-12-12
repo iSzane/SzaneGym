@@ -139,6 +139,14 @@ export async function setDayShortLabel(dayId: string, label: string, db: SzaneGy
 }
 
 /** Schriftfarbe des Kürzels setzen (Hex); undefined = Standard */
+/** Symbol des Trainingstags setzen bzw. mit undefined entfernen */
+export async function setDayIcon(dayId: string, icon: string | undefined, db: SzaneGymDB = defaultDb): Promise<void> {
+  const day = await db.planDays.get(dayId)
+  if (!day) return
+  await db.planDays.update(dayId, { icon })
+  await touchPlan(day.planId, db)
+}
+
 export async function setDayLabelColor(dayId: string, color: string | undefined, db: SzaneGymDB = defaultDb): Promise<void> {
   const day = await db.planDays.get(dayId)
   if (!day) return
@@ -167,6 +175,8 @@ export async function copyDay(dayId: string, targetPlanId: string, db: SzaneGymD
       name,
       orderIndex: targetDays.length,
       ...(samePlan ? {} : { shortLabel: source.shortLabel, labelColor: source.labelColor }),
+      // Der Fokus bleibt auch bei einer Kopie im selben Plan derselbe
+      ...(source.icon ? { icon: source.icon } : {}),
     }
     await db.planDays.add(copy)
     const exercises = await getDayExercises(dayId, db)

@@ -5,7 +5,9 @@ import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ButtonLink } from '@/components/ui/Button'
-import { labelStyle } from '@/lib/labelColors'
+import { DEFAULT_LABEL_COLOR, labelStyle } from '@/lib/labelColors'
+import { DayBadge } from '@/components/DayBadge'
+import { DayIcon, dayIconDef } from '@/lib/dayIcons'
 import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
@@ -198,7 +200,10 @@ export function TrainingPage() {
             ) : (
               <>
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="truncate text-2xl font-extrabold tracking-tight">{day?.name}</h2>
+                  <h2 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold tracking-tight">
+                    {day && dayIconDef(day.icon) && <DayBadge day={day} size={32} />}
+                    <span className="truncate">{day?.name}</span>
+                  </h2>
                   <span className="shrink-0 text-xs text-muted">
                     {planned?.length ?? 0} Übungen{minutes > 0 && ` · ~${minutes} min`}
                   </span>
@@ -222,8 +227,13 @@ export function TrainingPage() {
                       <button
                         key={d.id}
                         onClick={() => setSelectedDayId(d.id)}
-                        className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold ${d.id === dayId ? 'bg-surface-2 text-text' : 'border border-border text-muted'}`}
+                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${d.id === dayId ? 'bg-surface-2 text-text' : 'border border-border text-muted'}`}
                       >
+                        {dayIconDef(d.icon) && (
+                          <span style={{ color: d.labelColor ?? DEFAULT_LABEL_COLOR }}>
+                            <DayIcon icon={d.icon} className="size-4" />
+                          </span>
+                        )}
                         {d.name}
                       </button>
                     ))}

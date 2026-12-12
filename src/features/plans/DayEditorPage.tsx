@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Copy, MoreVertical, Palette, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
+import { Check, Copy, MoreVertical, Palette, Pencil, Plus, Shapes, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -16,6 +16,9 @@ import { exerciseHistory } from '@/db/workouts'
 import { dayLabel, dayShortLabel, lastDoneAt, relativeDayLong } from '@/db/stats'
 import { formatLastSets } from '@/features/workout/formatStats'
 import { NameSheet } from './NameSheet'
+import { DayIconSheet } from './DayIconSheet'
+import { DayBadge } from '@/components/DayBadge'
+import { dayIconDef } from '@/lib/dayIcons'
 import { PlanExerciseSheet } from './PlanExerciseSheet'
 
 export function DayEditorPage() {
@@ -26,6 +29,7 @@ export function DayEditorPage() {
   const [renameOpen, setRenameOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
   const [colorOpen, setColorOpen] = useState(false)
+  const [iconOpen, setIconOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
@@ -55,7 +59,12 @@ export function DayEditorPage() {
   return (
     <>
       <PageHeader
-        title={day.name}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            {day.icon && dayIconDef(day.icon) && <DayBadge day={day} size={30} />}
+            <span className="truncate">{day.name}</span>
+          </span>
+        }
         eyebrow={plan?.name}
         backTo={`/plans/${planId}`}
         action={
@@ -122,6 +131,7 @@ export function DayEditorPage() {
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={day.name}>
         <SheetAction icon={Pencil} label="Umbenennen" onClick={() => { setMenuOpen(false); setRenameOpen(true) }} />
         <SheetAction icon={Tag} label={`Kürzel: ${dayLabel(day)}`} onClick={() => { setMenuOpen(false); setLabelOpen(true) }} />
+        <SheetAction icon={Shapes} label={dayIconDef(day.icon) ? `Symbol: ${dayIconDef(day.icon)!.label}` : 'Symbol wählen'} iconClassName="text-suggest" onClick={() => { setMenuOpen(false); setIconOpen(true) }} />
         <SheetAction icon={Palette} label="Farbe des Kürzels" onClick={() => { setMenuOpen(false); setColorOpen(true) }} />
         <SheetAction icon={Copy} label="Trainingstag kopieren" onClick={() => { setMenuOpen(false); setCopyOpen(true) }} />
         <SheetAction icon={Trash2} label="Trainingstag löschen" danger onClick={() => { setMenuOpen(false); setDeleteOpen(true) }} />
@@ -150,11 +160,13 @@ export function DayEditorPage() {
         onClose={() => setRenameOpen(false)}
         onSave={(name) => void renameDay(day.id, name)}
       />
+      <DayIconSheet day={day} open={iconOpen} onClose={() => setIconOpen(false)} />
       <Sheet open={colorOpen} onClose={() => setColorOpen(false)} title="Farbe des Kürzels">
         <div className="mb-4 flex justify-center">
           <span className="flex h-12 min-w-12 items-center justify-center rounded-xl px-3 text-base font-extrabold" style={labelStyle(day.labelColor)}>
             {dayLabel(day)}
           </span>
+          {day.icon && dayIconDef(day.icon) && <DayBadge day={day} size={48} className="ml-2" />}
         </div>
         <div className="grid grid-cols-3 gap-2">
           {LABEL_COLORS.map(([name, hex]) => {
