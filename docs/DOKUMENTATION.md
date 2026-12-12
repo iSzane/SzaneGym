@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.37.2, 12.12.2026 |
+| **Stand** | Version 0.38.0, 13.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -143,10 +143,11 @@ Es gibt deshalb keinen zentralen Datenspeicher im Arbeitsspeicher, den man synch
 
 1. **`ensureSeed`** – legt die eingebauten Übungen an bzw. aktualisiert sie, wenn die Seed-Version gestiegen ist (siehe 10.).
 2. **`ensureDefaultPlan`** – beim allerersten Start wird der Standardplan „OK / UK“ angelegt und aktiviert (nur einmal; wer ihn löscht, bekommt ihn nicht wieder).
-3. Schlägt die Datenbank fehl, erscheint ein Hinweis statt der App.
-4. **`requestPersistentStorage`** – bittet den Browser, die Daten nicht automatisch zu löschen (wichtig auf dem iPhone).
-5. Die App wird gerendert.
-6. Im Hintergrund: **`runAutoBackupIfDue`** (Android: Sicherung alle 7 Tage) und **`syncPlanStartWeights`** (Plangewichte auf aktuellen Stand bringen, siehe 5.7).
+3. **`markTutorialForExistingUsers`** – wer beim Update schon Trainings hat, bekommt den Rundgang nicht ungefragt (setzt nur das neue Feld `tutorialDone`).
+4. Schlägt die Datenbank fehl, erscheint ein Hinweis statt der App.
+5. **`requestPersistentStorage`** – bittet den Browser, die Daten nicht automatisch zu löschen (wichtig auf dem iPhone).
+6. Die App wird gerendert.
+7. Im Hintergrund: **`runAutoBackupIfDue`** (Android: Sicherung alle 7 Tage) und **`syncPlanStartWeights`** (Plangewichte auf aktuellen Stand bringen, siehe 5.7).
 
 ### 3.4 Navigation
 
@@ -615,7 +616,8 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 - Kennzahlen der letzten 30 Tage: Einheiten, Leistung, Rekorde (antippbar → Verlauf).
 - **Als Nächstes:** nächster Trainingstag mit Symbol, Übungsliste, Sätzen × Wdh., Gewicht, „neu“-Markierung, geschätzter Dauer und „zuletzt gemacht“.
 - Training starten bzw. **fortsetzen**, wenn eines läuft.
-- **Backup-Erinnerung**, wenn die letzte Sicherung länger als 7 Tage her ist.
+- **Backup-Hinweis** (Warndreieck oben), wenn die letzte Sicherung länger als 7 Tage her ist.
+- **Backup-Erinnerung** als Fenster nach 14 Tagen, siehe 7.6.
 
 ### 6.2 Gym-Modus (laufendes Training)
 
@@ -675,6 +677,7 @@ Katalog durchsuchen, Geräte übernehmen oder eigene anlegen, Stufen erfassen (L
 | Profil | Name, Profilbild (verkleinert gespeichert), Körpergröße (für BMI), Körperdaten |
 | Training | Einheit kg/lbs, Pausen für Grund- und Isolationsübungen, Pausentimer an/aus, RIR-Eingabe an/aus, Eingabeart (Tastatur/Tasten/beides), Empfehlungen an/aus, Ausdauer-Tab an/aus |
 | Daten & Backup | Backup erstellen, Backup einspielen, automatische Sicherung (Android), Trainings als CSV, Bericht als PDF, Status „dauerhafter Speicher“ |
+| Hilfe | Rundgang durch die App erneut starten (siehe 6.11) |
 | Info | Version, Plattform |
 
 ### 6.10 Ausdauer (optional)
@@ -682,6 +685,29 @@ Katalog durchsuchen, Geräte übernehmen oder eigene anlegen, Stufen erfassen (L
 Einheiten mit Art (Laufen, Radfahren, Gehen/Wandern, Rudern, Schwimmen, Sonstiges), Dauer, Intensität (locker = Zone 2, zügig, hart = Intervalle), Puls, Anstrengung 1–10, Distanz und Notiz. **Wochenziel nach WHO: 150 Minuten mäßige Intensität; harte Minuten zählen doppelt.** Fortschrittsbalken und Wochenverlauf.
 
 ---
+
+### 6.11 Rundgang für neue Nutzer
+
+Beim ersten Start führt ein Rundgang in 10 Schritten durch die App (`src/features/onboarding/`). Jeder Schritt öffnet die passende Seite im Hintergrund, unten erklärt eine Karte in wenigen Punkten, was man dort findet:
+
+| # | Seite | Inhalt |
+|---|---|---|
+| 1 | Training | Willkommen: was die App kann, offline, ohne Konto |
+| 2 | Training | nächster Trainingstag, Tagesauswahl, Wochenleiste |
+| 3 | Training | Gym-Modus: Sätze eintragen, Übungsmenü (tauschen, überspringen, Sätze, Notiz) |
+| 4 | Training | automatische Steigerung in Kurzform (siehe 5.2) |
+| 5 | Pläne | Vorlagen, Anpassen, Teilen per Code, Geräte |
+| 6 | Historie | Trainings öffnen, korrigieren, nachtragen |
+| 7 | Muskeln | Sätze pro Muskel und Woche, Ziel 6–12, Empfehlungen |
+| 8 | Fortschritt | Kalender, Kurven, Rekorde, Körpergewicht |
+| 9 | Einstellungen | Einstellungen, Backup, Rundgang wiederholen |
+| 10 | Training | Los geht’s |
+
+- **Überspringen** geht in jedem Schritt (auch mit der Android-Zurück-Taste). Ein Tippen neben die Karte beendet ihn nicht versehentlich.
+- Fertig oder übersprungen: `tutorialDone = true`, der Rundgang kommt nicht wieder von selbst.
+- **Nur neue Nutzer:** Beim Update gilt der Rundgang für jeden, der schon Trainings hat, als gesehen (Startablauf 3.3).
+- In den Einstellungen unter **Hilfe → Rundgang durch die App** jederzeit wiederholbar.
+- Während eines laufenden Trainings (Gym-Modus) startet er nicht.
 
 ## 7. Teilen, Import, Export und Datensicherung
 
@@ -739,9 +765,20 @@ Format `szanegym.backup`, Datei `.szanegym-backup` (`src/domain/backup.ts`):
 
 **Automatische Sicherung (nur Android):** alle 7 Tage (sobald es Trainings gibt) still eine Datei in **Dokumente/SzaneGym**. Dort überlebt sie auch eine Deinstallation. Die letzten 4 automatischen Sicherungen bleiben, ältere werden gelöscht; Sicherungen vor dem Einspielen bleiben unberührt. Fehler werden gespeichert und in den Einstellungen angezeigt.
 
-**iPhone:** Eine Web-App kann keine Dateien unbemerkt ablegen. Deshalb erinnert die Startseite nach 7 Tagen ans Sichern. Das Teilen wird so vorbereitet, dass es direkt im Tipp ausgelöst wird (Safari verlangt eine frische Nutzergeste); lehnt der Browser trotzdem ab, wartet die fertige Datei in einem Fenster mit „Teilen“ und „Herunterladen“.
+**iPhone:** Eine Web-App kann keine Dateien unbemerkt ablegen. Deshalb zeigt die Startseite nach 7 Tagen einen Hinweis und nach 14 Tagen ein Erinnerungsfenster (7.6). Das Teilen wird so vorbereitet, dass es direkt im Tipp ausgelöst wird (Safari verlangt eine frische Nutzergeste); lehnt der Browser trotzdem ab, wartet die fertige Datei in einem Fenster mit „Teilen“ und „Herunterladen“.
 
 ---
+
+### 7.6 Backup-Erinnerung
+
+Weil die Daten nur auf dem Gerät liegen, erinnert die App aktiv ans Sichern (`src/domain/backupReminder.ts`, `BackupReminder.tsx`):
+
+- **Wann:** Die letzte Sicherung ist **14 Tage oder länger** her. Als Sicherung zählt ein von Hand erstelltes Backup und auf Android die automatische Sicherung, solange sie fehlerfrei läuft. Wurde noch nie gesichert, zählen die 14 Tage ab dem ersten abgeschlossenen Training – wer gerade erst anfängt, wird nicht sofort gedrängt. Ohne Trainings gibt es keine Erinnerung.
+- **Wo:** als Fenster beim Öffnen der Startseite, nicht im Gym-Modus und nicht während des Rundgangs. Geprüft wird einmal pro App-Start.
+- **„Jetzt sichern“** erstellt das Backup direkt aus dem Tippen heraus (wichtig für das Teilen auf dem iPhone) und öffnet das Teilen-Menü. Bricht man ab, erinnert der nächste Start wieder.
+- **„Später“** (oder Schließen) verschiebt die Erinnerung um **3 Tage** (`backupReminderSnoozedUntil`).
+- Auf Android erscheint das Fenster in der Praxis nur, wenn die automatische Sicherung nicht klappt.
+- Zusätzlich bleibt das stille Warndreieck auf der Startseite ab 7 Tagen.
 
 ## 8. Plattformen, Build und Auslieferung
 
@@ -842,7 +879,7 @@ Der Code ist **derselbe wie in der Android-App**. Unterschiede gibt es nur beim 
 
 | Einschränkung | Lösung in SzaneGym |
 |---|---|
-| Keine Dateien im Hintergrund schreiben | keine automatische Sicherung; stattdessen **Erinnerung nach 7 Tagen** auf der Startseite; Backup über das Teilen-Menü (z. B. „In Dateien sichern“) |
+| Keine Dateien im Hintergrund schreiben | keine automatische Sicherung; stattdessen Hinweis nach 7 Tagen und **Erinnerungsfenster nach 14 Tagen** (7.6); Backup über das Teilen-Menü (z. B. „In Dateien sichern“) |
 | `navigator.share()` nur direkt nach einem Tippen erlaubt | Inhalte (Plan-Datei, Code, Text, PDF) werden **vorab** berechnet, damit das Teilen sofort im Tipp startet. Lehnt Safari trotzdem ab (z. B. weil das Backup erst zusammengebaut werden musste), wartet die fertige Datei in einem Fenster mit „Teilen“ und „Herunterladen“ (`ShareRetryHost`) – ein neues Tippen ist eine frische Geste. |
 | Keine Registrierung als „Öffnen mit …“-Ziel | Import per **Code einfügen** (Zwischenablage) oder **Datei wählen** (Dateien-App, z. B. aus WhatsApp „In Dateien sichern“) |
 | Zwischenablage lesen fragt jedes Mal nach | „Einfügen“ ist eine bewusste Aktion; Text kann auch von Hand eingefügt werden |
@@ -893,7 +930,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **29 Testdateien, 226 Tests**.
+- Stand: **32 Testdateien, 241 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 

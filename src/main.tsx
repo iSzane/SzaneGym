@@ -8,6 +8,7 @@ import { ensureDefaultPlan } from './domain/templates'
 import { requestPersistentStorage } from './platform'
 import { runAutoBackupIfDue } from './platform/autoBackup'
 import { syncPlanStartWeights } from './db/workouts'
+import { markTutorialForExistingUsers } from './db/onboarding'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -15,6 +16,8 @@ async function start() {
   try {
     await ensureSeed(db)
     await ensureDefaultPlan(db)
+    // Bestehende Nutzer (mit Trainings) bekommen den Rundgang nicht ungefragt
+    await markTutorialForExistingUsers(db)
   } catch (err) {
     console.error('Datenbank konnte nicht initialisiert werden', err)
     root.render(

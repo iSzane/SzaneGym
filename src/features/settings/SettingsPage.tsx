@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Avatar } from '@/components/ui/Avatar'
 import { squareImageDataUrl } from '@/lib/image'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -10,13 +10,13 @@ import { setSetting, useSettings } from '@/db/settings'
 import {
   BackupError,
   backupCounts,
-  backupFileName,
-  exportBackup,
   parseBackup,
   restoreBackup,
   type BackupFile,
 } from '@/domain/backup'
 import { shareBytes, shareFile } from '@/platform/share'
+import { createBackup } from './backupAction'
+import { startTutorial } from '@/features/onboarding/tutorialStore'
 import { loadExportWorkouts } from '@/db/exportData'
 import { exportFileName, workoutsToCsv, workoutsToPdfLines } from '@/domain/exportData'
 import { buildPdf } from '@/domain/pdf'
@@ -44,17 +44,8 @@ export function SettingsPage() {
     }
   }
 
-  const doBackup = async () => {
-    try {
-      const file = await exportBackup()
-      const res = await shareFile(backupFileName(), JSON.stringify(file), 'SzaneGym Backup')
-      if (res === 'cancelled') return
-      await setSetting('lastBackupAt', file.exportedAt)
-      toast(res === 'downloaded' ? 'Backup heruntergeladen' : 'Backup geteilt – speichere es z. B. in Drive oder iCloud')
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Backup fehlgeschlagen')
-    }
-  }
+  const navigate = useNavigate()
+  const doBackup = createBackup
 
   const doExport = async (kind: 'csv' | 'pdf') => {
     try {
@@ -254,6 +245,20 @@ export function SettingsPage() {
             Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig und speichere die Datei in der Cloud
             (Google Drive, iCloud, WhatsApp an dich selbst) – besonders vor einem Handywechsel.
           </p>
+        </Group>
+
+        <Group title="Hilfe">
+          <Row label="Rundgang durch die App" hint="Zeigt noch einmal alle Bereiche und Funktionen">
+            <button
+              onClick={() => {
+                startTutorial()
+                navigate('/')
+              }}
+              className="h-11 rounded-lg bg-surface-2 px-4 font-semibold"
+            >
+              Starten
+            </button>
+          </Row>
         </Group>
 
         <Group title="Info">

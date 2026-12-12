@@ -8,6 +8,9 @@ import { ToastHost } from '@/components/ui/Toast'
 import { useIncomingShare } from '@/platform/incoming'
 import { useAndroidBackButton } from '@/platform/backButton'
 import { useSettings } from '@/db/settings'
+import { Tutorial } from '@/features/onboarding/Tutorial'
+import { BackupReminder } from '@/features/onboarding/BackupReminder'
+import { startTutorial, useTutorial } from '@/features/onboarding/tutorialStore'
 
 const TABS: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { to: '/', label: 'Training', icon: Dumbbell },
@@ -27,6 +30,12 @@ export function AppLayout() {
   const mainRef = useRef<HTMLElement>(null)
   // Gym-Modus ist Vollbild – ohne Tab-Leiste
   const fullscreen = pathname.startsWith('/workout')
+  const tutorialOpen = useTutorial((s) => s.open)
+  const tutorialPending = !!settings && settings.tutorialDone !== true
+  // Erster Start: Rundgang anbieten (nicht mitten im Training)
+  useEffect(() => {
+    if (tutorialPending && !fullscreen) startTutorial()
+  }, [tutorialPending, fullscreen])
   // Beim Seitenwechsel nach oben scrollen
   // (Block statt Ausdruck: scrollTo() liefert in neuen Browsern ein Promise – das darf ein Effect nicht zurückgeben)
   useEffect(() => {
@@ -44,6 +53,8 @@ export function AppLayout() {
       <ToastHost />
       <ShareRetryHost />
       <UpdatePrompt />
+      <Tutorial />
+      <BackupReminder enabled={pathname === '/' && !tutorialOpen && !tutorialPending} />
       {!fullscreen && (
         <nav className="pb-safe border-t border-surface-2 bg-[#0f1215]">
           <ul className="mx-auto flex max-w-lg">

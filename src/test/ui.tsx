@@ -31,6 +31,8 @@ export async function freshApp(): Promise<void> {
   })
   await ensureSeed(db)
   await ensureDefaultPlan(db)
+  // Rundgang gilt in den Oberflächentests als gesehen (eigener Test in onboarding.ui.test.tsx)
+  await db.settings.put({ key: 'tutorialDone', value: true })
 }
 
 /** App auf einer Seite öffnen */

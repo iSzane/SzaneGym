@@ -300,6 +300,10 @@ export interface Settings {
   showSuggestions?: boolean
   /** Ausdauer-Tab anzeigen – Standard: aus */
   showCardio?: boolean
+  /** Rundgang durch die App gesehen oder übersprungen (bestehende Nutzer: beim Update automatisch gesetzt) */
+  tutorialDone?: boolean
+  /** Backup-Erinnerung mit „Später“ weggeklickt – bis zu diesem Zeitpunkt nicht erneut zeigen */
+  backupReminderSnoozedUntil?: number
 }
 
 export interface SettingRow<K extends keyof Settings = keyof Settings> {

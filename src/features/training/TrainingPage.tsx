@@ -12,6 +12,7 @@ import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { lastSavedAt } from '@/domain/backupReminder'
 import { DAY_MS, dayLabel, daysSince, lastDoneAt, periodStats, recencyClass, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
 import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
 import { formatLoad, formatRepRange } from '@/lib/format'
@@ -73,7 +74,7 @@ export function TrainingPage() {
   const running = overview?.running
   // Erinnern, sobald die letzte Sicherung über 7 Tage her ist – aber erst, wenn es etwas zu sichern gibt.
   // Android: die automatische Sicherung (Dokumente/SzaneGym) zählt mit, solange sie klappt.
-  const lastSaved = Math.max(settings?.lastBackupAt ?? 0, settings?.autoBackupError ? 0 : (settings?.lastAutoBackupAt ?? 0))
+  const lastSaved = settings ? lastSavedAt(settings) : 0
   const backupDue = !!settings && (overview?.total ?? 0) > 0 && now - lastSaved > 7 * DAY_MS
   const increases = planned?.filter((p) => p.suggestion.type === 'weight_up').length ?? 0
   const minutes = planned ? Math.round(planned.reduce((a, p) => a + p.pe.sets * (p.pe.restSeconds + 45), 0) / 60 / 5) * 5 : 0
