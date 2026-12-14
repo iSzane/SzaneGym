@@ -42,6 +42,30 @@ describe('Training (Oberfläche)', () => {
     expect(await screen.findByText(workout!.name)).toBeInTheDocument()
   })
 
+  it('jeder Satz merkt sich seine eigene Eingabe, auch beim Wechsel zu einem anderen Satz', async () => {
+    const { user } = await startTraining()
+    const setWeight = async (v: string) => {
+      const input = await screen.findByRole('textbox', { name: 'Gewicht' })
+      await user.click(input)
+      await user.keyboard(v)
+    }
+    // Satz 1 ist offen: 20 eintragen, dann Satz 2 öffnen und 18 eintragen
+    await setWeight('20')
+    await user.click(screen.getByRole('button', { name: 'Satz 2' }))
+    await setWeight('18')
+    // zurück zu Satz 1: die 20 steht noch da
+    await user.click(screen.getByRole('button', { name: 'Satz 1' }))
+    expect(await screen.findByRole('textbox', { name: 'Gewicht' })).toHaveValue('20')
+    // Satz 2 zeigt seine Eingabe blass in der Zeile
+    expect(await screen.findByLabelText('Eingetragen, noch nicht abgehakt')).toHaveTextContent('18')
+
+    // Satz 2 öffnen, dann Satz 1 direkt in der Zeile abhaken → gespeichert mit 20, Satz 2 behält 18
+    await user.click(screen.getByRole('button', { name: 'Satz 2' }))
+    await user.click(screen.getByRole('button', { name: 'Satz 1 erledigt' }))
+    await waitFor(async () => expect((await db.workoutSets.filter((x) => !!x.completedAt).toArray()).map((x) => x.actualWeight)).toEqual([20]))
+    expect(await screen.findByRole('textbox', { name: 'Gewicht' })).toHaveValue('18')
+  })
+
   it('Training verwerfen löscht alles', async () => {
     const { user, router } = await startTraining()
     await user.click(await screen.findByRole('button', { name: 'Satz 1 erledigt' }))

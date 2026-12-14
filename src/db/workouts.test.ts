@@ -5,6 +5,7 @@ import { getDays, getDayExercises, nextPlanDay, updatePlanExercise } from './pla
 import {
   addExerciseToWorkout,
   completeSet,
+  saveSetDraft,
   exerciseHistory,
   dismissSuggestion,
   acceptSuggestion,
@@ -203,5 +204,33 @@ describe('Robustheit im Training', () => {
     const history = await exerciseHistory(pe.exerciseId, db)
     expect(history).toHaveLength(1)
     expect(history[0]!.sets.length).toBeGreaterThan(3)
+  })
+})
+
+describe('Eingabe pro Satz merken', () => {
+  it('Entwurf bleibt am Satz, wird beim Abhaken zum Ergebnis und danach entfernt', async () => {
+    const { db, day } = await setup()
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const [s1, s2] = await getExerciseSets(we!.id, db)
+    await saveSetDraft(s1!.id, { weight: 20, reps: 10 }, db)
+    await saveSetDraft(s2!.id, { weight: 18 }, db)
+    expect(await db.workoutSets.get(s1!.id)).toMatchObject({ draftWeight: 20, draftReps: 10 })
+    await completeSet(s1!.id, { weight: 20, reps: 10 }, db)
+    const after = await getExerciseSets(we!.id, db)
+    expect(after[0]!.actualWeight).toBe(20)
+    expect([after[0]!.draftWeight, after[0]!.draftReps]).toEqual([undefined, undefined])
+    // die Übernahme des Gewichts ändert nur das Ziel – die eigene Eingabe in Satz 2 bleibt
+    expect(after[1]).toMatchObject({ targetWeight: 20, draftWeight: 18 })
+  })
+
+  it('erledigte Sätze bekommen keinen Entwurf', async () => {
+    const { db, day } = await setup()
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const [s1] = await getExerciseSets(we!.id, db)
+    await completeSet(s1!.id, { weight: 40, reps: 8 }, db)
+    await saveSetDraft(s1!.id, { weight: 99 }, db)
+    expect((await db.workoutSets.get(s1!.id))?.draftWeight).toBeUndefined()
   })
 })

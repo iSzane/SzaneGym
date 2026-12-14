@@ -238,6 +238,10 @@ export interface WorkoutSet {
   actualWeight?: number
   actualReps?: number
   rir?: number
+  /** Eingabe in einem noch offenen Satz (Gewicht/Wdh./RIR) – bleibt erhalten, wenn man zu einem anderen Satz wechselt */
+  draftWeight?: number
+  draftReps?: number
+  draftRir?: number
   /** undefined = Satz noch offen */
   completedAt?: number
 }

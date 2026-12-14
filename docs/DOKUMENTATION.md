@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.38.0, 13.12.2026 |
+| **Stand** | Version 0.38.1, 14.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -185,7 +185,7 @@ Der Gym-Modus (`/workout`) läuft im Vollbild ohne Tab-Leiste. Tab-Wechsel erset
 | `planExercises` | Übungen eines Tages mit Vorgaben | `sets`, `repMin`, `repMax`, `targetRir`, `restSeconds`, `weightStep`, `startWeight`, `startWeightSetAt`, `warmupSets`, `setPlans`, `supersetGroup`, `machineId`, `notes` |
 | `workouts` | Trainings | `startedAt`, `endedAt` (leer = läuft), `planDayId`, `notes`, `rating`, `ratingNote`, `plannedSets` |
 | `workoutExercises` | Übungen eines Trainings | Momentaufnahme der Vorgaben, Vorschlag (`suggestionType`, `suggestionWeight`, `suggestionReps`, `suggestionReason`, `suggestionAccepted`), `previousWeight`, `estimatedStart`, `skipped`, `note`, `weightSteps`, `baseWeight` |
-| `workoutSets` | Sätze | `setType` (`warmup`/`working`/`drop`), `targetWeight`, `targetReps`, `actualWeight`, `actualReps`, `rir`, `completedAt` (leer = offen) |
+| `workoutSets` | Sätze | `setType` (`warmup`/`working`/`drop`), `targetWeight`, `targetReps`, `actualWeight`, `actualReps`, `rir`, `draftWeight`/`draftReps`/`draftRir` (Eingabe in einem noch offenen Satz), `completedAt` (leer = offen) |
 | `personalRecords` | Rekordverlauf | `type` (`e1rm`/`max_weight`), `value`, `workoutSetId`, `achievedAt` |
 | `bodyEntries` | Körperdaten, max. ein Eintrag pro Tag | `date` (Tagesbeginn, eindeutig), `weight`, `bodyFat`, `waist`, `muscleMass` |
 | `machines` | „Meine Geräte“ | `catalogKey`, `kind` (Steckgewicht/Scheiben/sonstige), `weights` (Stufen), `addOns` (Zusatzstifte), `baseWeight` (Eigengewicht), `certified`, `seatHeight`, `exerciseKeys` |
@@ -245,6 +245,7 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
 | Aktion | Verhalten |
 |---|---|
 | Satz abhaken (`completeSet`) | speichert Gewicht, Wdh., optional RIR und den Zeitpunkt. Wurde das Gewicht eines **Arbeitssatzes** geändert, übernehmen alle folgenden offenen Arbeitssätze dieses Gewicht; Aufwärmsätze haben eigene Gewichte und wirken sich auf nichts anderes aus. Eine Korrektur behält den ursprünglichen Zeitpunkt. |
+| Eingabe pro Satz (`saveSetDraft`) | Jede Eingabe (Gewicht, Wdh., RIR) wird sofort beim jeweiligen Satz gemerkt, auch ohne Abhaken. So lassen sich Sätze unterschiedlich einstellen (z. B. Satz 1: 20 kg, Satz 2: 18 kg), ohne dass ein Wechsel zum anderen Satz die Eingabe verwirft. Offene Sätze mit Eingabe zeigen sie blass in der Ergebnis-Spalte. Vorrang beim Öffnen: Ergebnis → eigene Eingabe → Ziel. Die Gewichtsübernahme beim Abhaken ändert nur das Ziel der folgenden Sätze, nie deren eigene Eingabe. Beim Abhaken wird die Eingabe zum Ergebnis; nur antippen und verlassen gilt nicht als Eingabe. |
 | Gewicht fehlt | Bei Gewichtsübungen ohne bekanntes Gewicht (erstes Mal, kein Vorschlag) lässt sich ein Arbeitssatz erst abhaken, wenn ein Gewicht eingetragen ist – auch eine bewusste 0. So landet kein stilles „0 kg“ im Verlauf, das alle späteren Vorschläge verfälschen würde. |
 | Satz wieder öffnen | Haken entfernen, Satz bearbeitbar |
 | Satz / Aufwärmsatz hinzufügen | neuer Satz übernimmt Gewicht und Wdh. des letzten; Aufwärmsatz wird passend berechnet und vorne eingefügt |
@@ -930,7 +931,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **32 Testdateien, 241 Tests**.
+- Stand: **32 Testdateien, 244 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 

@@ -44,6 +44,7 @@ import {
   lastExerciseNote,
   removeSet,
   removeWorkoutExercise,
+  saveSetDraft,
   setExerciseNote,
   reorderWorkoutExercises,
   setExerciseSkipped,
@@ -597,7 +598,8 @@ function ExerciseCard({
       const v = valuesRef.current
       void onComplete(s, v.weight, v.reps, v.rir)
     } else {
-      void onComplete(s, kind === 'time' ? undefined : s.targetWeight, s.targetReps ?? 0, undefined)
+      // Direkt abgehakt, ohne den Satz zu öffnen: eigene Eingabe von vorhin, sonst das Ziel
+      void onComplete(s, kind === 'time' ? undefined : (s.draftWeight ?? s.targetWeight), s.draftReps ?? s.targetReps ?? 0, s.draftRir)
     }
   }
 
@@ -815,6 +817,13 @@ function ExerciseCard({
                       </>
                     ) : skippedSet ? (
                       <span className="text-[12px] font-semibold text-warn">übersprungen</span>
+                    ) : !isActive && (s.draftWeight != null || s.draftReps != null) ? (
+                      // Eingetragen, aber noch nicht abgehakt: blass anzeigen, damit man sieht, dass es gemerkt ist
+                      <span className="truncate text-muted" aria-label="Eingetragen, noch nicht abgehakt">
+                        {kind === 'time'
+                          ? `${s.draftReps ?? s.targetReps ?? '–'} s`
+                          : `${w(s.draftWeight ?? s.targetWeight)} × ${s.draftReps ?? s.targetReps ?? '–'}`}
+                      </span>
                     ) : (
                       <span className="text-muted">–</span>
                     )}
@@ -1005,15 +1014,26 @@ function ActiveSetRow({
   inputMode: Settings['inputMode']
   valuesRef: { current: { weight: number | undefined; reps: number; rir: number | undefined } }
 }) {
-  const [weight, setWeightState] = useState(set.actualWeight ?? set.targetWeight ?? 0)
+  // Vorrang: Ergebnis (beim Korrigieren) → eigene Eingabe in diesem Satz → Ziel
+  const [weight, setWeightState] = useState(set.actualWeight ?? set.draftWeight ?? set.targetWeight ?? 0)
   // Noch kein Gewicht bekannt (erstes Mal, kein Vorschlag): erst nach einer Eingabe gilt der Wert – auch eine bewusste 0
-  const [weightSet, setWeightSet] = useState(set.actualWeight != null || set.targetWeight != null)
+  const [weightSet, setWeightSet] = useState(set.actualWeight != null || set.draftWeight != null || set.targetWeight != null)
+  // Jede Eingabe wird sofort beim Satz gemerkt – wechselt man zu einem anderen Satz, bleibt sie stehen
   const setWeight = (v: number) => {
     setWeightSet(true)
     setWeightState(v)
+    void saveSetDraft(set.id, { weight: v })
   }
-  const [reps, setReps] = useState(set.actualReps ?? set.targetReps ?? 8)
-  const [rir, setRir] = useState<number | undefined>(set.rir)
+  const [reps, setRepsState] = useState(set.actualReps ?? set.draftReps ?? set.targetReps ?? 8)
+  const setReps = (v: number) => {
+    setRepsState(v)
+    void saveSetDraft(set.id, { reps: v })
+  }
+  const [rir, setRirState] = useState<number | undefined>(set.rir ?? set.draftRir)
+  const setRir = (v: number | undefined) => {
+    setRirState(v)
+    void saveSetDraft(set.id, { rir: v ?? null })
+  }
   const minDisplay = kgToDisplay(minWeight(kind), unit)
   const round = (n: number) => Math.max(minDisplay, Math.round(n * 100) / 100)
   const repStep = kind === 'time' ? 5 : 1

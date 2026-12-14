@@ -402,6 +402,10 @@ export async function completeSet(setId: string, input: SetInput, db: SzaneGymDB
       rir: input.rir,
       // Korrektur eines erledigten Satzes behält den ursprünglichen Zeitpunkt
       completedAt: set.completedAt ?? Date.now(),
+      // Die Eingabe ist jetzt das Ergebnis – der Entwurf hat ausgedient
+      draftWeight: undefined,
+      draftReps: undefined,
+      draftRir: undefined,
     })
     // Gewicht eines Arbeitssatzes geändert → für die folgenden offenen Arbeitssätze übernehmen.
     // Aufwärmsätze haben eigene, steigende Gewichte – ihre Änderung wirkt sich auf nichts anderes aus.
@@ -413,6 +417,26 @@ export async function completeSet(setId: string, input: SetInput, db: SzaneGymDB
           .map((s) => db.workoutSets.update(s.id, { targetWeight: input.weight })),
       )
     }
+  })
+}
+
+/**
+ * Eingabe in einem offenen Satz merken (ohne ihn abzuhaken). So bleibt z. B. „Satz 1: 20 kg“ stehen,
+ * während man schon Satz 2 auf 18 kg stellt. Erledigte Sätze werden nicht angefasst.
+ */
+export async function saveSetDraft(
+  setId: string,
+  draft: { weight?: number; reps?: number; rir?: number | null },
+  db: SzaneGymDB = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', db.workoutSets, async () => {
+    const set = await db.workoutSets.get(setId)
+    if (!set || set.completedAt) return
+    const patch: Partial<WorkoutSet> = {}
+    if (draft.weight !== undefined) patch.draftWeight = draft.weight
+    if (draft.reps !== undefined) patch.draftReps = draft.reps
+    if (draft.rir !== undefined) patch.draftRir = draft.rir ?? undefined
+    await db.workoutSets.update(setId, patch)
   })
 }
 

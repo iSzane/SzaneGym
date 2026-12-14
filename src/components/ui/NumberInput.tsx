@@ -20,6 +20,8 @@ interface Props {
  */
 export function NumberInput({ value, onChange, label, min = 0, max = 9999, decimal = false, className = '', reportSame = false }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
+  // Wurde seit dem Antippen wirklich etwas getippt? (Nur antippen und verlassen ist keine Eingabe)
+  const [typed, setTyped] = useState(false)
   // Ändert sich der Wert von außen (z. B. per +/−), verwerfen wir einen alten Entwurf
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Wert von außen geändert → Entwurf verwerfen
   useEffect(() => setDraft(null), [value])
@@ -31,7 +33,7 @@ export function NumberInput({ value, onChange, label, min = 0, max = 9999, decim
     if (draft.trim() === '' || !Number.isFinite(n)) return
     const rounded = decimal ? Math.round(n * 100) / 100 : Math.round(n)
     const clamped = Math.min(max, Math.max(min, rounded))
-    if (clamped !== value || reportSame) onChange(clamped)
+    if (clamped !== value || (reportSame && typed)) onChange(clamped)
   }
 
   return (
@@ -42,11 +44,15 @@ export function NumberInput({ value, onChange, label, min = 0, max = 9999, decim
       aria-label={label}
       value={draft ?? formatNumber(value)}
       onFocus={(e) => {
+        setTyped(false)
         setDraft(formatNumber(value))
         e.currentTarget.select()
       }}
       // Minus nur, wenn negative Werte erlaubt sind (z. B. Unterstützung bei Klimmzügen)
-      onChange={(e) => setDraft(e.target.value.replace(min < 0 ? /[^0-9.,\-−]/g : /[^0-9.,]/g, ''))}
+      onChange={(e) => {
+        setTyped(true)
+        setDraft(e.target.value.replace(min < 0 ? /[^0-9.,\-−]/g : /[^0-9.,]/g, ''))
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
