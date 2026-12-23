@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.38.1, 14.12.2026 |
+| **Stand** | Version 0.38.2, 23.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -248,7 +248,7 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
 | Eingabe pro Satz (`saveSetDraft`) | Jede Eingabe (Gewicht, Wdh., RIR) wird sofort beim jeweiligen Satz gemerkt, auch ohne Abhaken. So lassen sich Sätze unterschiedlich einstellen (z. B. Satz 1: 20 kg, Satz 2: 18 kg), ohne dass ein Wechsel zum anderen Satz die Eingabe verwirft. Offene Sätze mit Eingabe zeigen sie blass in der Ergebnis-Spalte. Vorrang beim Öffnen: Ergebnis → eigene Eingabe → Ziel. Die Gewichtsübernahme beim Abhaken ändert nur das Ziel der folgenden Sätze, nie deren eigene Eingabe. Beim Abhaken wird die Eingabe zum Ergebnis; nur antippen und verlassen gilt nicht als Eingabe. |
 | Gewicht fehlt | Bei Gewichtsübungen ohne bekanntes Gewicht (erstes Mal, kein Vorschlag) lässt sich ein Arbeitssatz erst abhaken, wenn ein Gewicht eingetragen ist – auch eine bewusste 0. So landet kein stilles „0 kg“ im Verlauf, das alle späteren Vorschläge verfälschen würde. |
 | Satz wieder öffnen | Haken entfernen, Satz bearbeitbar |
-| Satz / Aufwärmsatz hinzufügen | neuer Satz übernimmt Gewicht und Wdh. des letzten; Aufwärmsatz wird passend berechnet und vorne eingefügt |
+| Satz / Aufwärmsatz hinzufügen | neuer Satz übernimmt Gewicht und Wdh. des letzten; Aufwärmsatz kommt hinter die vorhandenen Aufwärmsätze, alle offenen werden neu verteilt (5.6) |
 | Vorschlag annehmen / verwerfen | Annehmen setzt Vorschlagsgewicht und Ziel-Wdh. auf alle offenen Arbeitssätze. Verwerfen: gleiches Gewicht wie zuletzt, je Satz eine Wdh. mehr als zuletzt. Offene Aufwärmsätze werden jeweils neu berechnet. |
 | Übung hinzufügen | spontan ans Ende; Vorgaben aus dem Plan, in dem die Übung zuletzt vorkam (aktiver Plan zuerst), sonst Standardwerte |
 | Übung tauschen | nur ohne erledigte Sätze; steht die neue Übung schon in einem Plan, gelten deren Vorgaben, sonst bleiben Satzzahl, Wdh.-Bereich, Pause und Aufwärmsätze erhalten |
@@ -491,15 +491,26 @@ Absicht: lieber etwas zu leicht – die Progression holt es in wenigen Trainings
 
 Je Planübung lassen sich Aufwärmsätze einstellen; sie werden beim Start automatisch vor die Arbeitssätze gesetzt (`warmupTargets`):
 
-- **Gewicht:** steigend von 40 % auf 80 % des Arbeitsgewichts, gleichmäßig verteilt (ein einzelner Aufwärmsatz: 50 %).
+- **Schema** (in % des Arbeitsgewichts):
+
+  | Aufwärmsätze | Schema |
+  |---|---|
+  | 1 | 80 % × 5 |
+  | 2 | 40 % × 8 · 80 % × 5 |
+  | 3 | 40 % × 8 · 60 % × 5 · 80 % × 3 |
+  | ab 4 | gleichmäßig von 40 % auf 80 %, Wdh. 8 · 6 · 4 · 3 · 2 |
+
+- **Grundlage:** 40 % + 80 % ([Ribeiro 2020](https://pubmed.ncbi.nlm.nih.gov/32971729/)) und 80 % × 5 ([Viveiros 2024](https://pubmed.ncbi.nlm.nih.gov/39593476/)). Der Effekt ist klein: Vor 10er-Sätzen fand [Enes 2025](https://pubmed.ncbi.nlm.nih.gov/43116191/) kaum einen Unterschied zu gar keinem Aufwärmsatz. Ab 3 Sätzen ist das Schema abgeleitet, nicht getestet.
+- **Bezug:** das Zielgewicht des ersten Arbeitssatzes.
   Die Prozente beziehen sich auf die **tatsächlich bewegte Last** inklusive Eigengewicht des Geräts; eingetragen wird nur das aufgelegte Gewicht.
-- Gerundet auf den Gewichtsschritt, mindestens ein Schritt. Am Gerät: die nächstliegende echte Stufe **unter** dem Arbeitsgewicht.
-- **Wiederholungen:** 10 · 6 · 4 · 3 · 2.
+- Gerundet auf den Gewichtsschritt, am Gerät auf eine echte Stufe, immer **unter** dem Arbeitsgewicht. Gibt es nichts Leichteres, gilt das Arbeitsgewicht.
+- **Keine doppelten Gewichte**, solange es genug Stufen gibt. Bei groben Stufen kann ein Satz deshalb vom Schema abweichen.
+- **Anzeige:** Im Training steht der tatsächliche Anteil nach dem Runden am Aufwärmsatz (z. B. 77 %).
 - Körpergewicht: keine Zusatzlast, eine Unterstützung bleibt erhalten. Halteübungen: keine Aufwärmsätze.
-- Ändert sich das Arbeitsgewicht im Training (Vorschlag annehmen/verwerfen), werden offene Aufwärmsätze neu berechnet.
+- Offene Aufwärmsätze werden neu berechnet, wenn ein Aufwärmsatz dazukommt oder wegfällt und wenn ein Vorschlag angenommen/verworfen wird. Erledigte bleiben unverändert.
 - Pause nach einem Aufwärmsatz: 60 Sekunden.
 
-> **Beispiel:** 80 kg Arbeitsgewicht, 3 Aufwärmsätze, Schritt 2,5 → 32,5 kg × 10 · 47,5 kg × 6 · 65 kg × 4.
+> **Beispiel:** 80 kg Arbeitsgewicht, 3 Aufwärmsätze, Schritt 2,5 → 32,5 kg × 8 · 47,5 kg × 5 · 65 kg × 3.
 
 ---
 

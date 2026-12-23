@@ -4,6 +4,8 @@ import { createPlanFromTemplate } from '@/domain/templates'
 import { getDays, getDayExercises, nextPlanDay, updatePlanExercise } from './plans'
 import {
   addExerciseToWorkout,
+  addWarmupSet,
+  removeSet,
   completeSet,
   saveSetDraft,
   exerciseHistory,
@@ -167,6 +169,29 @@ describe('Robustheit im Training', () => {
     const after = await getExerciseSets(we!.id, db)
     expect(after[1]!.targetWeight).toBe(before[1]!.targetWeight)
     expect(after.filter((s) => s.setType === 'working').every((s) => s.targetWeight === 80)).toBe(true)
+  })
+
+  it('Aufwärmsatz hinzufügen und entfernen verteilt die offenen Aufwärmsätze neu', async () => {
+    const { db, day, pe } = await setup()
+    await updatePlanExercise(pe.id, { startWeight: 80, warmupSets: 1, weightStep: 2.5, machineId: undefined }, db)
+    const w = await startWorkout(day.id, db)
+    const [we] = await db.workoutExercises.where('workoutId').equals(w.id).sortBy('orderIndex')
+    const warm = async () => (await getExerciseSets(we!.id, db)).filter((s) => s.setType === 'warmup')
+    const targets = async () => (await warm()).map((s) => [s.targetWeight, s.targetReps])
+    expect(await targets()).toEqual([[65, 5]])
+    await addWarmupSet(we!.id, db)
+    expect((await targets()).map((t) => t[1])).toEqual([8, 5])
+    const [light, heavy] = await warm()
+    expect(light!.targetWeight!).toBeLessThan(heavy!.targetWeight!)
+    // Aufwärmsätze bleiben vor den Arbeitssätzen
+    expect((await getExerciseSets(we!.id, db)).map((s) => s.setType)).toEqual(['warmup', 'warmup', 'working', 'working', 'working'])
+    // Erledigter Satz bleibt unverändert, der offene wird neu berechnet
+    await completeSet(light!.id, { weight: 30, reps: 8 }, db)
+    await addWarmupSet(we!.id, db)
+    expect((await warm())[0]).toMatchObject({ actualWeight: 30, targetWeight: light!.targetWeight, targetReps: 8 })
+    expect((await targets()).map((t) => t[1])).toEqual([8, 5, 3])
+    await removeSet((await warm())[2]!.id, db)
+    expect((await targets())[1]).toEqual([heavy!.targetWeight, 5])
   })
 
   it('ein geändertes Arbeitsgewicht gilt für die folgenden Arbeitssätze', async () => {

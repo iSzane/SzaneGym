@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyweightAt, effectiveLoad, loadKind, warmupTargets } from './load'
+import { bodyweightAt, effectiveLoad, loadKind, warmupPercent, warmupTargets } from './load'
 import { suggestNext, type ProgressionParams } from './progression'
 import { formatLoad, formatSet } from '@/lib/format'
 import { formatLastSets } from '@/features/workout/formatStats'
@@ -48,16 +48,48 @@ describe('Übungsart', () => {
 describe('Aufwärmsätze', () => {
   it('steigendes Gewicht, fallende Wdh.', () => {
     expect(warmupTargets(2, 100, 'weight', 2.5)).toEqual([
-      { weight: 40, reps: 10 },
-      { weight: 80, reps: 6 },
+      { weight: 40, reps: 8 },
+      { weight: 80, reps: 5 },
     ])
-    expect(warmupTargets(1, 60, 'weight', 2.5)).toEqual([{ weight: 30, reps: 10 }])
-    expect(warmupTargets(3, 100, 'weight', 5).map((t) => t.weight)).toEqual([40, 60, 80])
+    expect(warmupTargets(1, 60, 'weight', 2.5)).toEqual([{ weight: 47.5, reps: 5 }])
+    expect(warmupTargets(3, 100, 'weight', 5)).toEqual([
+      { weight: 40, reps: 8 },
+      { weight: 60, reps: 5 },
+      { weight: 80, reps: 3 },
+    ])
+  })
+
+  it('schlägt kein Gewicht doppelt vor, solange es genug Stufen gibt', () => {
+    // Beinpresse einbeinig: 50 kg + 53 kg Schlitten – beide Wunschgewichte lägen sonst auf 20
+    expect(warmupTargets(2, 50, 'weight', 2.5, [20, 40, 60], 53).map((t) => t.weight)).toEqual([20, 40])
+    expect(warmupTargets(2, 7.5, 'weight', 2.5).map((t) => t.weight)).toEqual([2.5, 5])
+    // Nur zwei Stufen für drei Sätze: doppelt, aber nie fallend
+    expect(warmupTargets(3, 20, 'weight', 2.5, [5, 12.5, 20]).map((t) => t.weight)).toEqual([5, 12.5, 12.5])
+    // Nichts Leichteres einstellbar
+    expect(warmupTargets(2, 5, 'weight', 2.5, [5, 12.5]).map((t) => t.weight)).toEqual([5, 5])
+  })
+
+  it('bleibt bei jeder Anzahl steigend und unter dem Arbeitsgewicht', () => {
+    for (const count of [1, 2, 3, 4, 5, 10])
+      for (const step of [1.25, 2.5, 10])
+        for (let work = step; work <= 200; work += step) {
+          const ws = warmupTargets(count, work, 'weight', step).map((t) => t.weight!)
+          expect(ws).toHaveLength(count)
+          expect(ws.every((x, i) => x > 0 && (x < work || work === step) && (i === 0 || x >= ws[i - 1]!))).toBe(true)
+          if (work / step > count) expect(new Set(ws).size).toBe(count)
+        }
+  })
+
+  it('Anteil am Arbeitsgewicht inkl. Eigengewicht', () => {
+    expect(warmupPercent(32, 41.5, 'weight')).toBe(77)
+    expect(warmupPercent(30, 40, 'weight', 9)).toBe(80)
+    expect(warmupPercent(undefined, 40, 'weight')).toBeUndefined()
+    expect(warmupPercent(-20, -20, 'bodyweight')).toBeUndefined()
   })
 
   it('Körpergewicht: Unterstützung bleibt, kein Zusatzgewicht; Halteübung: keine', () => {
-    expect(warmupTargets(1, -20, 'bodyweight', 2.5)).toEqual([{ weight: -20, reps: 10 }])
-    expect(warmupTargets(1, 10, 'bodyweight', 2.5)).toEqual([{ weight: undefined, reps: 10 }])
+    expect(warmupTargets(1, -20, 'bodyweight', 2.5)).toEqual([{ weight: -20, reps: 5 }])
+    expect(warmupTargets(1, 10, 'bodyweight', 2.5)).toEqual([{ weight: undefined, reps: 5 }])
     expect(warmupTargets(2, undefined, 'time', 2.5)).toEqual([])
   })
 })
@@ -103,9 +135,9 @@ describe('Anzeige', () => {
 
 describe('Aufwärmen mit Eigengewicht des Geräts', () => {
   it('Prozente beziehen sich auf die bewegte Last inkl. Schlitten', () => {
-    // Beinpresse: 100 kg aufgelegt + 53 kg Schlitten = 153 kg; 50 % = 76,5 kg → 23,5 kg Scheiben → auf 20er-Schritte: 20
-    expect(warmupTargets(1, 100, 'weight', 20, undefined, 53)[0]!.weight).toBe(20)
-    expect(warmupTargets(1, 100, 'weight', 20)[0]!.weight).toBe(60)
+    // Beinpresse: 100 kg aufgelegt + 53 kg Schlitten = 153 kg; 80 % = 122,4 kg → 69,4 kg Scheiben → auf 20er-Schritte: 60
+    expect(warmupTargets(1, 100, 'weight', 20, undefined, 53)[0]!.weight).toBe(60)
+    expect(warmupTargets(1, 100, 'weight', 20)[0]!.weight).toBe(80)
   })
   it('mit Gerät immer eine echte Stufe, auch wenn nur eine darunter liegt', () => {
     expect(warmupTargets(1, 12.5, 'weight', 2.5, [5, 12.5, 20])[0]!.weight).toBe(5)

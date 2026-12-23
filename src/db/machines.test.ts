@@ -191,9 +191,9 @@ describe('Geräte teilen und warmup auf Stufen', () => {
 
   it('Aufwärmgewichte rasten auf Gerätestufen', async () => {
     const { warmupTargets } = await import('@/domain/load')
-    expect(warmupTargets(2, 70, 'weight', 2.5, [10, 20, 30, 40, 50, 60, 70]).map((t) => t.weight)).toEqual([30, 50])
-    expect(warmupTargets(1, 60, 'weight', 2.5, [10, 20, 30, 40, 50, 60]).map((t) => t.weight)).toEqual([30])
-    expect(warmupTargets(1, 60, 'weight', 2.5).map((t) => t.weight)).toEqual([30])
+    expect(warmupTargets(2, 70, 'weight', 2.5, [10, 20, 30, 40, 50, 60, 70]).map((t) => t.weight)).toEqual([30, 60])
+    expect(warmupTargets(1, 60, 'weight', 2.5, [10, 20, 30, 40, 50, 60]).map((t) => t.weight)).toEqual([50])
+    expect(warmupTargets(1, 60, 'weight', 2.5).map((t) => t.weight)).toEqual([47.5])
   })
 })
 

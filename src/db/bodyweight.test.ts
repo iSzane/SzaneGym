@@ -33,8 +33,8 @@ describe('Aufwärmsätze aus dem Plan', () => {
     const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
     const sets = await getExerciseSets(we!.id, db)
     expect(sets.map((s) => [s.setType, s.targetWeight, s.targetReps])).toEqual([
-      ['warmup', 25, 10],
-      ['warmup', 47.5, 6],
+      ['warmup', 25, 8],
+      ['warmup', 47.5, 5],
       ['working', 60, 6],
       ['working', 60, 6],
       ['working', 60, 6],

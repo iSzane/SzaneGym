@@ -61,7 +61,7 @@ import { RecentSessions } from './RecentSessions'
 import { MachineInfoSheet } from './MachineInfoSheet'
 import { SuggestionInfo } from './SuggestionInfo'
 import { stepDown, stepUp } from '@/domain/machines'
-import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, type LoadKind } from '@/domain/load'
+import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, warmupPercent, type LoadKind } from '@/domain/load'
 import { e1rm } from '@/domain/progression'
 import { runAutoBackupIfDue } from '@/platform/autoBackup'
 import { estimateWorkoutEnd } from '@/domain/workoutEta'
@@ -552,6 +552,7 @@ function ExerciseCard({
   // Angefangen und Rest übersprungen: offene Sätze sind „übersprungen“ (orange abgehakt), kein aktiver Satz
   const skippedRest = !!we.skipped && sets.some((s) => s.completedAt)
   const active = sets.find((s) => s.id === selectedId) ?? (skippedRest ? undefined : sets.find((s) => !s.completedAt))
+  const workingTarget = sets.find((s) => s.setType === 'working')?.targetWeight
   const w = (kg: number | undefined) => formatLoad(kind, kg, unit)
   let workingNo = 0
 
@@ -777,6 +778,8 @@ function ExerciseCard({
           const warm = s.setType === 'warmup'
           // Letztes Training: der gleiche Arbeitssatz (1., 2., …)
           const prev = warm ? undefined : last[workingNo - 1]
+          // Aufwärmsatz: Anteil am Arbeitsgewicht statt „letztes Mal“
+          const pct = warm ? warmupPercent(s.targetWeight, workingTarget, kind, we.baseWeight) : undefined
           const prevText = prev ? (kind === 'time' ? `${prev.reps} s` : `${w(prev.weight)} × ${prev.reps}`) : '–'
           const target = kind === 'time' ? `${s.targetReps ?? '–'} s` : `${w(s.targetWeight)} × ${s.targetReps ?? '–'}`
           const done = !!s.completedAt
@@ -802,7 +805,7 @@ function ExerciseCard({
                   <span className={`text-[13px] font-bold ${warm ? 'text-accent' : ''}`}>
                     {warm ? <Flame className="size-4" aria-label="Aufwärmsatz" /> : label}
                   </span>
-                  <span className="truncate text-[12px] text-text/80">{warm ? '' : prevText}</span>
+                  <span className="truncate text-[12px] text-text/80">{warm ? pct != null && <span className="text-muted" aria-label={`${pct} % des Arbeitsgewichts`}>{pct} %</span> : prevText}</span>
                   <span className="truncate text-[12px] font-semibold text-suggest">{target}</span>
                   <span className="flex min-w-0 items-center gap-1 text-[14px] font-bold">
                     {done ? (

@@ -228,7 +228,9 @@ async function buildWorkoutExercise(
     machineId: spec.machineId,
     baseWeight,
   }
-  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, suggestion.weight, ctx.kind, spec.weightStep, weightSteps, baseWeight).map((t, j) => ({
+  // Maßgeblich ist das Gewicht des ersten Arbeitssatzes – auch wenn es je Satz fest vorgegeben ist
+  const firstWeight = spec.setPlans?.[0]?.weight ?? suggestion.weight
+  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, firstWeight, ctx.kind, spec.weightStep, weightSteps, baseWeight).map((t, j) => ({
     id: newId(),
     workoutExerciseId: weId,
     orderIndex: j,
@@ -462,27 +464,40 @@ export async function addSet(workoutExerciseId: string, db: SzaneGymDB = default
   })
 }
 
-export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
-  const sets = await getExerciseSets(workoutExerciseId, db)
-  const first = sets.find((s) => s.setType === 'working')
-  const we = await db.workoutExercises.get(workoutExerciseId)
+/** Offene Aufwärmsätze passend zu Anzahl und Arbeitsgewicht neu berechnen; erledigte bleiben, wie sie sind. */
+async function refreshWarmups(weId: string, db: SzaneGymDB, workingWeight?: number) {
+  const sets = await getExerciseSets(weId, db)
+  const warmups = sets.filter((s) => s.setType === 'warmup')
+  if (warmups.every((s) => s.completedAt)) return
+  const we = await db.workoutExercises.get(weId)
   const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-  const [target] = warmupTargets(1, first?.targetWeight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
-  await db.transaction('rw', db.workoutSets, async () => {
-    await Promise.all(sets.map((s) => db.workoutSets.update(s.id, { orderIndex: s.orderIndex + 1 })))
-    await db.workoutSets.add({
-      id: newId(),
-      workoutExerciseId,
-      orderIndex: 0,
-      setType: 'warmup',
-      targetWeight: target?.weight,
-      targetReps: target?.reps ?? 10,
-    })
+  const weight = workingWeight ?? sets.find((s) => s.setType === 'working')?.targetWeight
+  const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
+  await Promise.all(
+    warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight, targetReps: targets[i]?.reps ?? s.targetReps }))),
+  )
+}
+
+/** Aufwärmsatz hinter die vorhandenen Aufwärmsätze einfügen; alle offenen werden neu verteilt (z. B. 80 % → 40 % + 80 %). */
+export async function addWarmupSet(workoutExerciseId: string, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', db.workoutSets, db.workoutExercises, db.exercises, async () => {
+    const sets = await getExerciseSets(workoutExerciseId, db)
+    const at = sets.filter((s) => s.setType === 'warmup').length
+    const rest = sets.filter((s) => s.setType !== 'warmup')
+    const added: WorkoutSet = { id: newId(), workoutExerciseId, orderIndex: at, setType: 'warmup', targetReps: 5 }
+    const ordered = [...sets.filter((s) => s.setType === 'warmup'), added, ...rest]
+    await db.workoutSets.add(added)
+    await Promise.all(ordered.map((s, i) => db.workoutSets.update(s.id, { orderIndex: i })))
+    await refreshWarmups(workoutExerciseId, db)
   })
 }
 
 export async function removeSet(setId: string, db: SzaneGymDB = defaultDb): Promise<void> {
-  await db.workoutSets.delete(setId)
+  await db.transaction('rw', db.workoutSets, db.workoutExercises, db.exercises, async () => {
+    const set = await db.workoutSets.get(setId)
+    await db.workoutSets.delete(setId)
+    if (set?.setType === 'warmup') await refreshWarmups(set.workoutExerciseId, db)
+  })
 }
 
 /** Progressionsvorschlag verwerfen: gleiches Gewicht, Wdh. über das Maximum hinaus. */
@@ -509,14 +524,7 @@ async function applyTargets(weId: string, weight: number | undefined, reps: numb
   const sets = await getExerciseSets(weId, db)
   const working = sets.filter((s) => s.setType === 'working' && !s.completedAt)
   const all = sets.filter((s) => s.setType === 'working')
-  // Offene Aufwärmsätze passend zum neuen Arbeitsgewicht neu berechnen
-  const warmups = sets.filter((s) => s.setType === 'warmup')
-  if (warmups.some((s) => !s.completedAt)) {
-    const we = await db.workoutExercises.get(weId)
-    const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
-    const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
-    await Promise.all(warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight }))))
-  }
+  await refreshWarmups(weId, db, weight)
   await Promise.all(
     working.map((s) => {
       const idx = all.findIndex((x) => x.id === s.id)
