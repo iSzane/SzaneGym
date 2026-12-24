@@ -184,4 +184,39 @@ describe('Training (Oberfläche)', () => {
     await waitFor(async () => expect((await db.workoutExercises.get(first!.id))?.skipped).toBeFalsy())
     expect(await within(card).findByRole('button', { name: 'Satz 2 erledigt' })).toBeInTheDocument()
   })
+
+  it('Übungskopf: Trend Satz für Satz, Wdh.-Bereich und Sitzhöhe; weitere Sätze vom letzten Mal stehen extra', async () => {
+    const { user, router } = await startTraining()
+    const [we] = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    const press = (await db.exercises.toArray()).find((e) => e.name === 'Brustpresse (Maschine)')!
+    await db.workoutExercises.update(we!.id, { exerciseId: press.id })
+    const machine = await addCustomMachine('Testgerät')
+    await updateMachine(machine.id, { seatHeight: '4' })
+    // Letztes Training: 80 × 8 · 7 · 5 und ein stärkerer Satz 82 × 8; heute sind zwei Sätze geplant
+    const workout = (await db.workouts.toArray())[0]!
+    await db.workouts.add({ id: 'alt', name: 'Alt', startedAt: workout.startedAt - 86_400_000, endedAt: workout.startedAt - 80_000_000, notes: '' })
+    await db.workoutExercises.add({ id: 'altWe', workoutId: 'alt', exerciseId: press.id, orderIndex: 0, notes: '' })
+    const old = [[80, 8], [80, 7], [80, 5], [82, 8]]
+    await db.workoutSets.bulkAdd(old.map(([w, r], n) => ({ id: `alt${n}`, workoutExerciseId: 'altWe', orderIndex: n, setType: 'working' as const, actualWeight: w, actualReps: r, completedAt: 1 })))
+    await db.workoutSets.where('workoutExerciseId').equals(we!.id).delete()
+    await db.workoutSets.bulkAdd([8, 8].map((r, n) => ({ id: `neu${n}`, workoutExerciseId: we!.id, orderIndex: n, setType: 'working' as const, targetWeight: 80, targetReps: r })))
+    await db.workoutExercises.update(we!.id, { machineId: machine.id, repMin: 6, repMax: 8 })
+
+    const seat = await screen.findByRole('button', { name: 'Sitzhöhe 4 – Gerät öffnen' })
+    const card = seat.closest('section')!
+    expect(within(card).getByLabelText('6–8 Wiederholungen')).toHaveTextContent('6–8x')
+    expect(await within(card).findByText(/Letztes Mal \+2 weitere Sätze/)).toBeInTheDocument()
+
+    // Satz 1 gleich wie letztes Mal: kein Trend, obwohl letztes Mal ein stärkerer Satz dabei war
+    await user.click(within(card).getByRole('button', { name: 'Satz 1 erledigt' }))
+    await within(card).findByRole('button', { name: 'Satz 1 wieder öffnen' })
+    expect(within(card).queryByText(/ %$/)).toBeNull()
+
+    await user.click(seat)
+    expect(await screen.findByRole('dialog', { name: 'Testgerät' })).toBeInTheDocument()
+    // Zweiter Satz mit 8 statt 7 Wdh. → +1,3 %, auch in der zugeklappten Übung
+    await db.workoutSets.update('neu1', { actualWeight: 80, actualReps: 8, completedAt: Date.now() })
+    expect((await screen.findAllByText('+1,3 %')).length).toBeGreaterThan(0)
+    expect(router.state.location.pathname).toBe('/workout')
+  })
 })

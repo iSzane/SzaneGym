@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.38.2, 23.12.2026 |
+| **Stand** | Version 0.39.0, 24.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -256,7 +256,8 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
 | Reihenfolge ändern | per Drag & Drop |
 | Notiz zur Übung | wird beim nächsten Training dieser Übung wieder angezeigt |
 | Rekord-Hinweis | schon beim Abhaken: übertrifft ein Satz das bisherige beste geschätzte 1RM oder die höchste Last (früher und heute), erscheint „🏆 Neuer persönlicher Rekord!“ |
-| Trend je Übung | Pfeil mit Prozent: bester Satz heute gegenüber dem besten Satz vom letzten Mal |
+| Trend je Übung | Pfeil mit Prozent rechts neben dem Namen: Satz 1 gegen Satz 1, Satz 2 gegen Satz 2 …, davon der Durchschnitt (`compareSets`). Es zählen nur erledigte Sätze, die es beide Male gab. |
+| Mehr Sätze beim letzten Mal | Hinweis „Letztes Mal +x weitere Sätze“ unter der Tabelle; sie zählen nicht im Trend |
 | Vergleich je Satz | Änderungen gegenüber dem gleichen Satz vom letzten Mal werden eingefärbt; Wdh. nur bei gleichem Gewicht (mehr Gewicht mit weniger Wdh. ist keine Verschlechterung) |
 
 Ist die letzte Übung fertig (oder die letzte offene übersprungen), fragt die App, ob das Training beendet werden soll. Die offenen Sätze werden dafür **aus der Datenbank** gelesen, damit auch schnelles Abhaken zuverlässig erkannt wird.
@@ -553,7 +554,7 @@ Grundlage ist `workoutSummaries` (`src/db/stats.ts`), das alle abgeschlossenen T
 | **Volumen** | Summe (bewegte Last + Eigengewicht des Geräts) × Wdh. über alle erledigten Sätze außer Aufwärmsätzen; Halteübungen zählen nicht |
 | **Sätze / Übungen** | erledigte Sätze bzw. Übungen; zusätzlich „x/y“ gegenüber den geplanten Sätzen |
 | **Rekorde** | Übungen mit mindestens einem echten Rekord (nicht die Basis) in diesem Training |
-| **Leistung (Δ)** | je Übung: bester Leistungswert heute ÷ bester Wert im vorherigen Training dieser Übung − 1; gemittelt über alle Übungen des Trainings. Leistungswert = e1RM, bei Körpergewicht ohne Körpergewichtsdaten Wdh., bei Halteübungen Sekunden. |
+| **Leistung (Δ)** | je Übung: Ø Leistungswert der Sätze heute ÷ Ø der gleichen Sätze (1., 2., …) im vorherigen Training dieser Übung − 1; nur Sätze, die es beide Male gab; gemittelt über alle Übungen des Trainings. Leistungswert = e1RM, bei Körpergewicht ohne Körpergewichtsdaten Wdh., bei Halteübungen Sekunden. |
 | **Zeitraum (30 Tage)** | Anzahl Einheiten, Summe Rekorde, Ø Leistungsveränderung |
 | **Ø pro Woche** | Einheiten je Woche über die letzten 8 Wochen inklusive der laufenden |
 | **Wochenserie** | Wochen in Folge mit mindestens einer Einheit; zählt ab dieser Woche oder – falls sie noch leer ist – ab letzter Woche |
@@ -635,6 +636,7 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 
 - Vollbild, Uhrzeit und Trainingsdauer, Bildschirm bleibt an.
 - Übungen als Strang mit Status-Knoten: offen, fertig (grün), mit übersprungenen Sätzen (orange).
+- Kopf jeder Übung: Name, rechts der Trend, darunter Wdh.-Bereich („8–10x“) und Sitzhöhe des Geräts (antippbar → Gerät & Sitzhöhe).
 - Je Übung: Vorschlagsleiste mit „Warum?“, Annehmen/Verwerfen, Gerätinfo (Stufen, Sitzhöhe), letzte Trainings, Notiz vom letzten Mal, Trend.
 - Satzeingabe per Tastatur, +/−-Tasten oder beidem; bei Geräten springen +/− zwischen echten Stufen; bei Körpergewicht wechselt Antippen das Vorzeichen (Zusatz ↔ Unterstützung).
 - Optional RIR je Satz.

@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
+  Armchair,
   ArrowDown,
   ArrowUp,
   Check,
@@ -55,13 +56,12 @@ import type { PerformedSet } from '@/domain/progression'
 import { displayStep, displayToKg, formatLoad, formatNumber, formatSigned, formatRepRange, formatRest, kgToDisplay } from '@/lib/format'
 import { formatDelta, formatLastSets } from './formatStats'
 import { NumberInput } from '@/components/ui/NumberInput'
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { useNow, useRestTimer, useWakeLock } from './restTimer'
 import { RecentSessions } from './RecentSessions'
 import { MachineInfoSheet } from './MachineInfoSheet'
 import { SuggestionInfo } from './SuggestionInfo'
 import { stepDown, stepUp } from '@/domain/machines'
-import { bodyweightAt, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, setScore, warmupPercent, type LoadKind } from '@/domain/load'
+import { bodyweightAt, compareSets, effectiveLoad, loadKind, minWeight, scoreMetric, setAmount, warmupPercent, type LoadKind } from '@/domain/load'
 import { e1rm } from '@/domain/progression'
 import { runAutoBackupIfDue } from '@/platform/autoBackup'
 import { estimateWorkoutEnd } from '@/domain/workoutEta'
@@ -104,14 +104,10 @@ function formatTrendAbs(diff: number, kind: LoadKind, hasBodyweight: boolean, un
   return `${n} ${metric === 'e1rm' ? unit : metric === 'seconds' ? 's' : 'Wdh.'}`
 }
 
-/** Gesamtvergleich einer Übung wie „Leistung“ der Einheit: bester Satz (geschätztes 1RM bzw. Wdh./Sekunden) ggü. letztem Training */
+/** Gesamtvergleich einer Übung wie „Leistung“ der Einheit: erledigte Sätze ggü. den gleichen Sätzen vom letzten Training */
 function exerciseTrend(row: Row, bodyweight: number | undefined): { now: number; before: number; pct: number } | null {
-  const done = row.sets.filter((s) => s.setType === 'working' && s.completedAt)
-  if (done.length === 0 || row.last.length === 0) return null
-  const metric = scoreMetric(row.kind, bodyweight != null)
-  const now = Math.max(...done.map((s) => setScore(metric, row.kind, s.actualWeight, s.actualReps ?? 0, bodyweight)))
-  const before = Math.max(...row.last.map((p) => setScore(metric, row.kind, p.weight, p.reps, bodyweight)))
-  return before > 0 ? { now, before, pct: (now - before) / before } : null
+  const sets = row.sets.filter((s) => s.setType === 'working').map((s) => (s.completedAt ? { weight: s.actualWeight, reps: s.actualReps ?? 0 } : undefined))
+  return compareSets(scoreMetric(row.kind, bodyweight != null), row.kind, sets, row.last, bodyweight)
 }
 
 export function WorkoutPage() {
@@ -557,6 +553,9 @@ function ExerciseCard({
   let workingNo = 0
 
   const trend = exerciseTrend(row, bodyweight)
+  const seat = useLiveQuery(async () => (we.machineId ? (await db.machines.get(we.machineId))?.seatHeight?.trim() : undefined), [we.machineId])
+  // Mehr Arbeitssätze beim letzten Mal als heute: die Tabelle zeigt sie nicht, also extra nennen
+  const extraLast = last.slice(sets.filter((s) => s.setType === 'working').length)
   const prIds = prSetIds(row, bodyweight)
   const lastText = last.length ? formatLastSets(last, unit, kind) : null
   const showBanner = we.suggestionType === 'weight_up' || we.suggestionType === 'weight_down'
@@ -639,22 +638,27 @@ function ExerciseCard({
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && onCollapse()}
             aria-label="Übung zuklappen"
-            className="cursor-pointer"
+            className="flex cursor-pointer items-start gap-2"
           >
-            <h2 className="flex items-center gap-2 text-[19px] leading-tight font-extrabold tracking-tight">
-              {exercise?.name ?? 'Übung'}
-              {trend && Math.abs(trend.now - trend.before) >= 0.005 && (
-                <span className={`flex shrink-0 items-center gap-0.5 text-xs font-bold ${trend.now > trend.before ? 'text-success' : 'text-danger'}`}>
-                  <Trend now={trend.now} before={trend.before} className="size-4" />
-                  {formatDelta(trend.pct)}
-                </span>
-              )}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              {exercise ? `${MUSCLE_LABELS[exercise.primaryMuscle]} · ${EQUIPMENT_LABELS[exercise.equipment]} · ` : ''}
+            <h2 className="min-w-0 flex-1 text-[19px] leading-tight font-extrabold tracking-tight">{exercise?.name ?? 'Übung'}</h2>
+            {trend && Math.abs(trend.now - trend.before) >= 0.005 && (
+              <span className={`flex h-9 shrink-0 items-center gap-0.5 text-[13px] font-bold ${trend.now > trend.before ? 'text-success' : 'text-danger'}`}>
+                <Trend now={trend.now} before={trend.before} className="size-4" />
+                {formatDelta(trend.pct)}
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 flex items-center gap-3.5 text-[13px] text-text/80">
+            <span className="shrink-0" aria-label={kind === 'time' ? undefined : `${formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)} Wiederholungen`}>
               {formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)}
-              {kind === 'time' ? '' : ' Wdh.'}
-            </p>
+              {kind === 'time' ? '' : 'x'}
+            </span>
+            {seat && (
+              <button onClick={() => setMachineOpen(true)} className="-m-2 flex min-w-0 items-center gap-1 p-2" aria-label={`Sitzhöhe ${seat} – Gerät öffnen`}>
+                <Armchair className="size-4 shrink-0 text-muted" />
+                <span className="truncate">{seat}</span>
+              </button>
+            )}
           </div>
           {we.notes && <p className="mt-1 text-xs text-text/80">📝 {we.notes}</p>}
           {we.note ? (
@@ -863,6 +867,15 @@ function ExerciseCard({
           )
         })}
       </div>
+
+      {extraLast.length > 0 && (
+        <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+          <span className="font-semibold text-text">
+            Letztes Mal +{extraLast.length} {extraLast.length === 1 ? 'weiterer Satz' : 'weitere Sätze'}:
+          </span>{' '}
+          {extraLast.map((p) => (kind === 'time' ? `${p.reps} s` : `${w(p.weight)} × ${p.reps}`)).join(' · ')}
+        </p>
+      )}
 
       {!active && (
         <button

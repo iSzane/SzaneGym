@@ -3,7 +3,7 @@ import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
 import type { Muscle, Workout, WorkoutSet } from './types'
 import { MUSCLES } from './types'
-import { bodyweightAt, effectiveLoad, loadKind, scoreMetric, setScore, type LoadKind, type ScoreMetric } from '@/domain/load'
+import { bodyweightAt, compareSets, effectiveLoad, loadKind, scoreMetric, setScore, type ComparedSet, type LoadKind, type ScoreMetric } from '@/domain/load'
 
 export const DAY_MS = 86_400_000
 
@@ -14,13 +14,9 @@ export interface WorkoutSummary {
   setCount: number
   exerciseCount: number
   records: number
-  /** Ø Veränderung des besten e1RM je Übung ggü. dem vorherigen Training dieser Übung (null = kein Vergleich) */
+  /** Ø Veränderung je Übung ggü. dem vorherigen Training dieser Übung, Satz für Satz verglichen (null = kein Vergleich) */
   delta: number | null
 }
-
-/** Bester Leistungswert der Arbeitssätze (1RM, Wdh. oder Sekunden – je nach Übung) */
-const bestScore = (sets: WorkoutSet[], metric: ScoreMetric, kind: LoadKind, bw: number | undefined) =>
-  Math.max(0, ...sets.filter((s) => s.setType === 'working' && s.actualReps).map((s) => setScore(metric, kind, s.actualWeight, s.actualReps!, bw)))
 
 /**
  * Zusammenfassungen aller abgeschlossenen Trainings, neueste zuerst.
@@ -54,10 +50,12 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
     }
   }
 
-  const lastBest = new Map<string, number>() // exerciseId → bester Leistungswert des letzten Trainings
+  const lastSets = new Map<string, { sets: ComparedSet[]; bw: number | undefined }>() // exerciseId → Arbeitssätze des letzten Trainings
   const result: WorkoutSummary[] = []
   for (const w of workouts) {
-    const own = wes.filter((we) => we.workoutId === w.id)
+    const own = wes.filter((we) => we.workoutId === w.id).sort((a, b) => a.orderIndex - b.orderIndex)
+    // Kommt eine Übung im Training mehrfach vor, zählen ihre Sätze zusammen (wie in exerciseHistory)
+    const working = new Map<string, ComparedSet[]>()
     let volume = 0
     let setCount = 0
     let recordCount = 0
@@ -70,12 +68,18 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
       // Volumen = bewegte Last × Wdh. (Körpergewicht inkl. Körpergewicht, Halteübungen zählen nicht)
       for (const s of done) if (s.setType !== 'warmup') volume += (effectiveLoad(kind, s.actualWeight, bw) + (kind === 'time' ? 0 : (we.baseWeight ?? 0))) * (kind === 'time' ? 0 : (s.actualReps ?? 0))
       if (done.some((s) => recordSetIds.has(s.id) && !firstRecordIds.has(s.id))) recordCount++
-      const best = bestScore(done, scoreMetric(kind, hasBw), kind, bw)
-      const prev = lastBest.get(we.exerciseId)
-      if (best > 0) {
-        if (prev) deltas.push(best / prev - 1)
-        lastBest.set(we.exerciseId, best)
-      }
+      const compared = done
+        .filter((s) => s.setType === 'working' && s.actualReps)
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((s) => ({ weight: s.actualWeight, reps: s.actualReps! }))
+      if (compared.length) working.set(we.exerciseId, [...(working.get(we.exerciseId) ?? []), ...compared])
+    }
+    for (const [exerciseId, now] of working) {
+      const kind = loadKind(exercises.get(exerciseId))
+      const prev = lastSets.get(exerciseId)
+      const delta = prev && compareSets(scoreMetric(kind, hasBw), kind, now, prev.sets, bw, prev.bw)
+      if (delta) deltas.push(delta.pct)
+      lastSets.set(exerciseId, { sets: now, bw })
     }
     result.push({
       workout: w,

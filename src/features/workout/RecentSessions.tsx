@@ -2,18 +2,18 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/db'
 import { exerciseHistory, type ExerciseSession } from '@/db/workouts'
 import { relativeDay } from '@/db/stats'
-import { bodyweightAt, loadKind, scoreMetric, setScore, type LoadKind, type ScoreMetric } from '@/domain/load'
+import { bodyweightAt, loadKind, compareSets, scoreMetric, type LoadKind, type ScoreMetric } from '@/domain/load'
 import type { BodyEntry } from '@/db/types'
 import { formatDelta, formatLastSets } from './formatStats'
 
 /**
- * Leistung einer Einheit: bestes geschätztes 1RM (bei Körpergewicht inkl. Körpergewicht).
- * Ohne bewegte Last (reines Körpergewicht ohne Gewichtseintrag, Halteübung) die Summe der Wdh. bzw. Sekunden.
+ * Veränderung einer Einheit zur vorherigen, Satz für Satz verglichen (bei Körpergewicht inkl. Körpergewicht).
+ * Ohne bewegte Last (z. B. 0 kg eingetragen) zählen die Wdh.
  */
-export function sessionScore(s: ExerciseSession, kind: LoadKind = 'weight', metric: ScoreMetric = 'e1rm', body: BodyEntry[] = []): number {
-  const bw = kind === 'bodyweight' ? bodyweightAt(body, s.workout.startedAt) : undefined
-  const best = metric === 'e1rm' ? Math.max(0, ...s.sets.map((x) => setScore(metric, kind, x.weight, x.reps, bw))) : 0
-  return best > 0 ? best : s.sets.reduce((a, x) => a + x.reps, 0)
+export function sessionDelta(s: ExerciseSession, prev: ExerciseSession, kind: LoadKind = 'weight', metric: ScoreMetric = 'e1rm', body: BodyEntry[] = []): number | null {
+  const bw = (x: ExerciseSession) => (kind === 'bodyweight' ? bodyweightAt(body, x.workout.startedAt) : undefined)
+  const res = compareSets(metric, kind, s.sets, prev.sets, bw(s), bw(prev)) ?? compareSets('reps', kind, s.sets, prev.sets)
+  return res?.pct ?? null
 }
 
 /**
@@ -30,14 +30,13 @@ export function RecentSessions({ exerciseId, unit, limit = 5, className = '' }: 
   }, [exerciseId, limit])
   if (!data) return null
   const { kind, metric, body, sessions } = data
-  const score = (s: ExerciseSession) => sessionScore(s, kind, metric, body)
   if (sessions.length === 0) return <p className={`text-xs text-muted ${className}`}>Noch keine früheren Trainings mit dieser Übung.</p>
 
   return (
     <ul className={`divide-y divide-border/60 tabular-nums ${className}`} aria-label="Letzte Trainings dieser Übung">
       {sessions.slice(0, limit).map((s, i) => {
         const prev = sessions[i + 1]
-        const delta = prev && score(prev) > 0 ? score(s) / score(prev) - 1 : null
+        const delta = prev ? sessionDelta(s, prev, kind, metric, body) : null
         const d = new Date(s.workout.startedAt)
         return (
           <li key={s.workout.id} className="flex items-center gap-2.5 py-1.5">

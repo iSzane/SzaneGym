@@ -47,6 +47,37 @@ export function setScore(metric: ScoreMetric, kind: LoadKind, weight: number | u
   return e1rm(effectiveLoad(kind, weight, bodyweight), reps)
 }
 
+export interface ComparedSet {
+  weight: number | undefined
+  reps: number
+}
+
+/**
+ * Leistung einer Übung ggü. dem letzten Training: Satz 1 mit Satz 1, Satz 2 mit Satz 2 …, davon der Durchschnitt.
+ * Es zählen nur Sätze, die es beide Male gab – mehr oder weniger Sätze verfälschen den Vergleich so nicht.
+ * Noch offene Sätze stehen als undefined an ihrer Stelle. null = nichts zu vergleichen.
+ */
+export function compareSets(
+  metric: ScoreMetric,
+  kind: LoadKind,
+  now: (ComparedSet | undefined)[],
+  before: ComparedSet[],
+  bodyweightNow?: number,
+  bodyweightBefore = bodyweightNow,
+): { now: number; before: number; pct: number } | null {
+  let sumNow = 0
+  let sumBefore = 0
+  let count = 0
+  before.forEach((b, i) => {
+    const n = now[i]
+    if (!n) return
+    sumNow += setScore(metric, kind, n.weight, n.reps, bodyweightNow)
+    sumBefore += setScore(metric, kind, b.weight, b.reps, bodyweightBefore)
+    count++
+  })
+  return sumBefore > 0 ? { now: sumNow / count, before: sumBefore / count, pct: sumNow / sumBefore - 1 } : null
+}
+
 /** Körpergewicht zu einem Zeitpunkt: letzter Eintrag davor, sonst der früheste danach. Einträge beliebig sortiert. */
 export function bodyweightAt(entries: Pick<BodyEntry, 'date' | 'weight'>[], at: number): number | undefined {
   let before: { date: number; weight: number } | undefined

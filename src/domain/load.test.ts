@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyweightAt, effectiveLoad, loadKind, warmupPercent, warmupTargets } from './load'
+import { bodyweightAt, compareSets, effectiveLoad, loadKind, warmupPercent, warmupTargets } from './load'
 import { suggestNext, type ProgressionParams } from './progression'
 import { formatLoad, formatSet } from '@/lib/format'
 import { formatLastSets } from '@/features/workout/formatStats'
@@ -42,6 +42,32 @@ describe('Übungsart', () => {
     expect(bodyweightAt(entries, 300)).toBe(82)
     expect(bodyweightAt(entries, 50)).toBe(80)
     expect(bodyweightAt([], 50)).toBeUndefined()
+  })
+})
+
+describe('Vergleich mit dem letzten Training (Satz für Satz)', () => {
+  const s = (...x: [number, number][]) => x.map(([weight, reps]) => ({ weight, reps }))
+  const pct = (now: ({ weight: number; reps: number } | undefined)[], before: { weight: number; reps: number }[]) => {
+    const r = compareSets('e1rm', 'weight', now, before)
+    return r && Math.round(r.pct * 1000) / 10
+  }
+  it('Fortschritt in den hinteren Sätzen zählt, auch wenn der beste Satz gleich bleibt', () => {
+    expect(pct(s([46, 10], [46, 10], [46, 9]), s([46, 10], [46, 8], [46, 8]))).toBe(2.6)
+  })
+  it('zusätzliche Sätze vom letzten Mal verfälschen nichts', () => {
+    const last = s([80, 8], [80, 7], [80, 5], [82, 8])
+    expect(pct(s([80, 8], [80, 7]), last)).toBe(0)
+    expect(pct(s([80, 8], [80, 8]), last)).toBe(1.3)
+    expect(pct(last, s([80, 8], [80, 7]))).toBe(0)
+  })
+  it('offene Sätze zählen nicht, jeder Satz wird mit seinem Gegenstück verglichen', () => {
+    expect(pct([undefined, { weight: 80, reps: 7 }], s([80, 8], [80, 7]))).toBe(0)
+    expect(pct([undefined, undefined], s([80, 8], [80, 7]))).toBeNull()
+    expect(pct(s([80, 8]), [])).toBeNull()
+  })
+  it('Halteübung in Sekunden, Körpergewicht mit damaligem Gewicht', () => {
+    expect(compareSets('seconds', 'time', s([0, 50], [0, 40]), s([0, 45], [0, 40]))).toMatchObject({ now: 45, before: 42.5 })
+    expect(compareSets('e1rm', 'bodyweight', s([0, 10]), s([0, 10]), 82, 80)!.pct).toBeCloseTo(0.025)
   })
 })
 
