@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.41.0, 26.12.2026 |
+| **Stand** | Version 0.41.1, 26.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -558,7 +558,7 @@ Zwei Rekordarten je Übung:
 
 - Gezählt werden nur **erledigte Arbeitssätze** mit Wdh. und Last > 0; Halteübungen haben keine Rekorde.
 - Gespeichert wird ein **Verlauf**: Jede Verbesserung ist eine neue Zeile mit Verweis auf den Satz.
-- **Das erste Training einer Übung ist kein Rekord**, es wird aber als Basis gespeichert. Weder die Kennzahlen noch das „PR“-Abzeichen in der Trainingsansicht zählen diese Basis.
+- **Das erste Training einer Übung ist kein Rekord**, es wird aber als Basis gespeichert. Weder die Kennzahlen noch der Rekord-Pokal in der Trainingsansicht zählen diese Basis.
 - Nach Korrekturen oder Löschen werden die Rekorde der Übung **chronologisch aus allen Trainings neu aufgebaut** (`rebuildRecords`) – so kann ein früheres Training wieder Rekordhalter werden.
 
 ---

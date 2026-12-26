@@ -101,10 +101,7 @@ export function SettingsPage() {
             <button onClick={() => avatarInput.current?.click()} aria-label="Profilbild ändern" className="rounded-full active:opacity-80">
               <Avatar src={settings.avatar} name={settings.userName} size={64} />
             </button>
-            <div className="flex-1">
-              <div>Profilbild</div>
-              <div className="text-xs text-muted">Wird oben auf den Hauptseiten angezeigt</div>
-            </div>
+            <div className="flex-1">Profilbild</div>
             <div className="flex flex-col gap-1.5">
               <button onClick={() => avatarInput.current?.click()} className="h-9 rounded-lg bg-surface-2 px-3 text-sm font-semibold">
                 {settings.avatar ? 'Ändern' : 'Wählen'}
@@ -126,7 +123,7 @@ export function SettingsPage() {
               }}
             />
           </div>
-          <Row label="Dein Name" hint="Erscheint beim Teilen von Plänen">
+          <Row label="Dein Name">
             <input
               defaultValue={settings.userName}
               onBlur={(e) => update('userName')(e.target.value.trim())}

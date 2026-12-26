@@ -51,19 +51,15 @@ export function SetRow({
   let result = <span className="text-muted">–</span>
   if (done) {
     result = (
-      // RIR und Rekord stehen darunter, damit Gewicht und Wdh. nie abgeschnitten werden
-      <span className="min-w-0">
-        <span className="block truncate text-[13px]">
+      // Pokal und RIR rutschen bei Platzmangel in die zweite Zeile: Gewicht und Wdh. werden nie abgeschnitten
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+        <span className="max-w-full truncate text-[13px]">
           {kind !== 'time' && <span className={tones.weight}>{formatLoad(kind, s.actualWeight, unit)}</span>}
           {kind !== 'time' && ' × '}
           <span className={tones.reps}>{formatAmount(kind, s.actualReps)}</span>
         </span>
-        {(isPr || s.rir != null) && (
-          <span className="mt-0.5 flex items-center gap-1.5">
-            {isPr && <PrBadge />}
-            {s.rir != null && <span className="text-[10px] font-semibold text-muted">RIR {s.rir}</span>}
-          </span>
-        )}
+        {isPr && <PrBadge />}
+        {s.rir != null && <span className="text-[10px] font-semibold text-muted">RIR {s.rir}</span>}
       </span>
     )
   } else if (skipped) {

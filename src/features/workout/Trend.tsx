@@ -10,12 +10,11 @@ export function Trend({ now, before, className = 'size-4' }: { now: number; befo
   )
 }
 
-/** Persönlicher Rekord: Pokal + „PR“ */
+/** Persönlicher Rekord: nur der Pokal, spart Platz neben dem Ergebnis */
 export function PrBadge() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-accent/15 px-1 py-0.5 text-[10px] leading-none font-extrabold text-accent" aria-label="Persönlicher Rekord" title="Persönlicher Rekord">
-      <Trophy className="size-3" strokeWidth={2.5} />
-      PR
+    <span className="inline-flex shrink-0 text-accent" role="img" aria-label="Persönlicher Rekord" title="Persönlicher Rekord">
+      <Trophy className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
     </span>
   )
 }
