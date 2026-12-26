@@ -1,3 +1,4 @@
+import { gzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { freshDb } from '@/test/testDb'
 import { createPlanFromTemplate } from './templates'
@@ -32,7 +33,7 @@ async function snapshot(db: Awaited<ReturnType<typeof freshDb>>, planId: string)
     const exs = []
     for (const pe of await getDayExercises(d.id, db)) {
       const ex = await db.exercises.get(pe.exerciseId)
-      exs.push([ex!.key, pe.sets, pe.repMin, pe.repMax, pe.targetRir, pe.restSeconds, pe.weightStep, pe.progressionTrigger, pe.startWeight ?? null, pe.notes])
+      exs.push([ex!.key, pe.sets, pe.repMin, pe.repMax, pe.targetRir, pe.restSeconds, pe.weightStep, pe.startWeight ?? null, pe.notes])
     }
     out.push([d.name, exs])
   }
@@ -207,5 +208,15 @@ describe('Plan aktualisieren per Import', () => {
     expect(after!.id).toBe(pe!.id)
     expect(after!.machineId).toBe(m.id)
     expect(await db.planDays.count()).toBe(2)
+  })
+})
+
+describe('Schutz vor aufgeblähten Codes', () => {
+  it('lehnt einen kleinen Code ab, der sich auf viele MB entpacken würde', () => {
+    const bomb = CODE_PREFIX + Buffer.from(gzipSync(new Uint8Array(30_000_000), { level: 9 })).toString('base64url')
+    expect(bomb.length).toBeLessThan(60_000)
+    const before = performance.now()
+    expect(() => decodePlanCode(bomb)).toThrow(ImportError)
+    expect(performance.now() - before).toBeLessThan(500)
   })
 })

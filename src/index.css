@@ -49,6 +49,20 @@ textarea {
   user-select: text;
 }
 
+/* Trefferfläche mindestens 44 × 44 px, auch wenn der Knopf kleiner aussieht */
+@utility tap-44 {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* Safe Areas (Notch, Home-Indikator, Android-Statusleiste) */
 .pt-safe {
   padding-top: env(safe-area-inset-top);

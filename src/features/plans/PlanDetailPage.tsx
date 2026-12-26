@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { addDay, deletePlan, duplicatePlan, getDayExercises, getDays, renamePlan, reorderDays, setActivePlan } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { estimateDayMinutes } from '@/domain/workoutEta'
 import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
 import { DayBadge } from '@/components/DayBadge'
 import { NameSheet } from './NameSheet'
@@ -31,8 +32,7 @@ export function PlanDetailPage() {
     return Promise.all(
       list.map(async (d) => {
         const pes = await getDayExercises(d.id)
-        // Dauer wie auf dem Training-Tab geschätzt: Sätze × (Pause + 45 s), auf 5 min gerundet
-        const minutes = Math.round(pes.reduce((a, p) => a + p.sets * (p.restSeconds + 45), 0) / 60 / 5) * 5
+        const minutes = estimateDayMinutes(pes)
         return { ...d, exerciseCount: pes.length, setCount: pes.reduce((a, p) => a + p.sets, 0), minutes }
       }),
     )

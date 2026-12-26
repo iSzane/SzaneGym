@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Avatar } from '@/components/ui/Avatar'
+import { FileTooLargeError, readTextFile } from '@/lib/file'
 import { squareImageDataUrl } from '@/lib/image'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ConfirmSheet } from '@/components/ui/Sheet'
@@ -16,11 +17,14 @@ import {
 } from '@/domain/backup'
 import { shareBytes, shareFile } from '@/platform/share'
 import { createBackup } from './backupAction'
+import { latestNotes } from '@/app/whatsNew'
+import { WhatsNewSheet } from '@/features/onboarding/WhatsNew'
 import { startTutorial } from '@/features/onboarding/tutorialStore'
 import { loadExportWorkouts } from '@/db/exportData'
 import { exportFileName, workoutsToCsv, workoutsToPdfLines } from '@/domain/exportData'
 import { buildPdf } from '@/domain/pdf'
 import { relativeDay } from '@/db/stats'
+import { formatRest } from '@/lib/format'
 import type { Settings } from '@/db/types'
 import { isNative, isStandalone, platformKind } from '@/platform'
 import { AUTO_BACKUP_DIR, saveBeforeRestore } from '@/platform/autoBackup'
@@ -30,6 +34,7 @@ const PLATFORM_LABEL = { android: 'Android-App', 'ios-web': 'iPhone (Web-App)', 
 export function SettingsPage() {
   const settings = useSettings()
   const [persisted, setPersisted] = useState<boolean | null>(null)
+  const [newsOpen, setNewsOpen] = useState(false)
   const [pending, setPending] = useState<BackupFile | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const avatarInput = useRef<HTMLInputElement>(null)
@@ -72,9 +77,9 @@ export function SettingsPage() {
   const onFile = async (file: File | undefined) => {
     if (!file) return
     try {
-      setPending(parseBackup(await file.text()))
+      setPending(parseBackup(await readTextFile(file, 50)))
     } catch (err) {
-      toast(err instanceof BackupError ? err.message : 'Datei konnte nicht gelesen werden')
+      toast(err instanceof BackupError || err instanceof FileTooLargeError ? err.message : 'Datei konnte nicht gelesen werden')
     }
   }
 
@@ -136,9 +141,13 @@ export function SettingsPage() {
                 inputMode="numeric"
                 placeholder="–"
                 onBlur={(e) => {
-                  const n = Math.round(Number(e.target.value.replace(',', '.')))
-                  update('heightCm')(n >= 100 && n <= 250 ? n : undefined)
-                  if (e.target.value.trim() && !(n >= 100 && n <= 250)) toast('Bitte eine Größe zwischen 100 und 250 cm eingeben')
+                  const text = e.target.value.trim()
+                  const n = Math.round(Number(text.replace(',', '.')))
+                  if (!text) return update('heightCm')(undefined)
+                  if (n >= 100 && n <= 250) return update('heightCm')(n)
+                  // Vertippt: die bisherige Größe behalten statt sie zu löschen
+                  e.target.value = settings.heightCm ? String(settings.heightCm) : ''
+                  toast('Bitte eine Größe zwischen 100 und 250 cm eingeben')
                 }}
                 className="h-11 w-20 rounded-lg bg-surface-2 px-3 text-right outline-none"
               />
@@ -171,7 +180,7 @@ export function SettingsPage() {
           <Row label="Pause Isolationsübungen">
             <SecondsStepper value={settings.restIsolationSeconds} onChange={update('restIsolationSeconds')} />
           </Row>
-          <Row label="Eingabe von Gewicht & Wdh." hint="Per Tastatur, mit +/−-Buttons oder beidem">
+          <Row stacked label="Eingabe von Gewicht & Wdh." hint="Per Tastatur, mit +/−-Buttons oder beidem">
             <Segmented
               value={settings.inputMode}
               options={[
@@ -262,8 +271,10 @@ export function SettingsPage() {
         </Group>
 
         <Group title="Info">
-          <Row label="Version">
-            <span className="text-muted">{__APP_VERSION__}</span>
+          <Row label="Version" hint={__APP_VERSION__}>
+            <button onClick={() => setNewsOpen(true)} className="h-11 rounded-lg bg-surface-2 px-4 font-semibold">
+              Was ist neu?
+            </button>
           </Row>
           <Row label="Plattform">
             <span className="text-muted">
@@ -280,6 +291,7 @@ export function SettingsPage() {
           )}
         </Group>
       </div>
+      <WhatsNewSheet notes={latestNotes(__APP_VERSION__)} open={newsOpen} onClose={() => setNewsOpen(false)} />
       <ConfirmSheet
         open={!!pending}
         title="Backup einspielen?"
@@ -320,9 +332,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** `stacked`: breite Auswahl unter statt neben den Text setzen */
+function Row({ label, hint, stacked = false, children }: { label: string; hint?: string; stacked?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+    <div className={`flex min-h-14 px-4 ${stacked ? 'flex-col gap-2 py-3' : 'items-center gap-3 py-2'}`}>
       <div className="flex-1">
         <div>{label}</div>
         {hint && <div className="text-xs text-muted">{hint}</div>}
@@ -362,7 +375,7 @@ function Segmented<T extends string>({
         <button
           key={v}
           onClick={() => onChange(v)}
-          className={`h-9 min-w-12 rounded-md px-3 text-sm font-medium ${value === v ? 'bg-accent text-bg' : 'text-muted'}`}
+          className={`h-11 min-w-12 flex-1 rounded-md px-3 text-sm font-medium ${value === v ? 'bg-accent text-bg' : 'text-muted'}`}
         >
           {label}
         </button>
@@ -372,7 +385,6 @@ function Segmented<T extends string>({
 }
 
 function SecondsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
   return (
     <div className="flex items-center gap-1">
       <button
@@ -382,7 +394,7 @@ function SecondsStepper({ value, onChange }: { value: number; onChange: (v: numb
       >
         −
       </button>
-      <span className="w-14 text-center font-semibold tabular-nums">{fmt(value)}</span>
+      <span className="w-14 text-center font-semibold tabular-nums">{formatRest(value)}</span>
       <button
         className="size-11 rounded-lg bg-surface-2 text-xl"
         aria-label="15 Sekunden mehr"

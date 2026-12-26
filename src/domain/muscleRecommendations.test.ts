@@ -47,7 +47,7 @@ describe('recommendMuscles', () => {
 import { recommendProgression } from './muscleRecommendations'
 
 describe('recommendProgression', () => {
-  const item = (name: string, lastReps: number[], repMax = 12, repMin = 8) => ({ exerciseId: name, name, muscle: 'chest' as Muscle, lastReps, weightStep: 2.5, repMin, repMax, trigger: 'majority' as const })
+  const item = (name: string, lastReps: number[], repMax = 12, repMin = 8) => ({ exerciseId: name, name, muscle: 'chest' as Muscle, lastReps, weightStep: 2.5, repMin, repMax })
 
   it('Wiederholungsziel erreicht → mehr Gewicht, sonst mehr Wiederholungen', () => {
     const tips = recommendProgression([item('A', [10, 9, 8]), item('B', [12, 12]), item('C', [14, 12])])

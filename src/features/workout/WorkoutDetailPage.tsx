@@ -5,34 +5,27 @@ import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet'
-import { Stepper } from '@/components/ui/Stepper'
 import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { useSettings } from '@/db/settings'
-import { workoutSummaries } from '@/db/stats'
-import type { Workout, WorkoutExercise, WorkoutSet } from '@/db/types'
+import { realRecordSets, workoutSummaries } from '@/db/stats'
+import type { Workout, WorkoutExercise } from '@/db/types'
 import type { PerformedSet } from '@/domain/progression'
-import { addFinishedSet, deleteFinishedSet, discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, setExerciseNote, setWorkoutFeedback, updateFinishedSet, type NextSuggestion } from '@/db/workouts'
+import { discardWorkout, exerciseHistory, getExerciseSets, nextSuggestions, setExerciseNote, setWorkoutFeedback, type NextSuggestion } from '@/db/workouts'
 import { loadExportWorkouts } from '@/db/exportData'
 import { exportFileName, workoutsToPdfLines } from '@/domain/exportData'
 import { buildPdf } from '@/domain/pdf'
 import { shareBytes } from '@/platform/share'
 import { RATING_LABELS, StarRating } from '@/components/ui/StarRating'
-import { displayStep, displayToKg, formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
-import { bodyweightAt, loadKind, minWeight, setAmount, type LoadKind } from '@/domain/load'
+import { formatClock } from '@/lib/date'
+import { formatAmount, formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
+import { bodyweightAt, loadKind, setAmount, setVolume, type LoadKind } from '@/domain/load'
 import { formatDelta, formatDuration } from './formatStats'
+import { EditSetSheet, type Editing } from './EditSetSheet'
+import { setTones } from './setCompare'
 import { SuggestionInfo } from './SuggestionInfo'
 import { PrBadge, Trend } from './Trend'
-
-interface Editing {
-  /** Fehlt beim Nachtragen eines neuen Satzes */
-  set?: WorkoutSet
-  we: WorkoutExercise
-  name: string
-  kind: LoadKind
-  /** Letzter Satz der Übung – Vorbelegung beim Nachtragen */
-  last?: WorkoutSet
-}
+import { WorkoutTimeSheet } from './WorkoutTimeSheet'
 
 /** Zusammenfassung direkt nach dem Training und Detailansicht (inkl. Korrigieren) aus dem Verlauf. */
 export function WorkoutDetailPage() {
@@ -44,6 +37,7 @@ export function WorkoutDetailPage() {
   const settings = useSettings()
   const unit = settings?.unit ?? 'kg'
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [timeOpen, setTimeOpen] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [noteFor, setNoteFor] = useState<{ we: WorkoutExercise; name: string } | null>(null)
   const [noteDraft, setNoteDraft] = useState('')
@@ -55,26 +49,20 @@ export function WorkoutDetailPage() {
     const exs = await db.exercises.bulkGet(wes.map((we) => we.exerciseId))
     const body = await db.bodyEntries.toArray()
     const bw = bodyweightAt(body, summary.workout.startedAt)
-    // Rekord-Abzeichen: die erste Zeile je Übung und Art ist nur die Basis (erstes Training), kein echter Rekord
-    const allRecords = (await db.personalRecords.toArray()).sort((x, y) => x.achievedAt - y.achievedAt)
-    const seenRecord = new Set<string>()
-    const records = new Set<string>()
-    for (const rec of allRecords) {
-      const k = `${rec.exerciseId}:${rec.type}`
-      if (seenRecord.has(k)) records.add(rec.workoutSetId)
-      else seenRecord.add(k)
-    }
+    const records = realRecordSets(await db.personalRecords.toArray())
     const rows = await Promise.all(
       wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })).map(async (p) => {
         const r = await p
         // Bewegtes Volumen der Übung (Arbeitssätze): Last × Wdh., wie in der Trainingssumme
         const work = r.sets.filter((x) => x.setType !== 'warmup')
-        const volume = r.kind === 'time' ? 0 : work.reduce((a, x) => a + setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw), 0)
+        const base = r.we.baseWeight
+        const volume = work.reduce((a, x) => a + setVolume(r.kind, x.actualWeight, x.actualReps ?? 0, bw, base), 0)
         // Letztes Training dieser Übung zum Vergleich (Satz für Satz, dazu das Gesamtvolumen)
         const [last] = await exerciseHistory(r.we.exerciseId, db, { before: summary.workout.startedAt, limit: 1 })
         const lastBw = last ? bodyweightAt(body, last.workout.startedAt) : undefined
-        const prev = last ? { date: last.workout.startedAt, sets: last.sets, amounts: last.sets.map((x) => setAmount(r.kind, x.weight, x.reps, lastBw)) } : null
-        return { ...r, volume, amounts: work.map((x) => setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw)), prev }
+        // Eigengewicht des Geräts erst später erfasst: fürs Vergleichen auch beim letzten Mal ansetzen, sonst sähe es nach Zuwachs aus
+        const prev = last ? { date: last.workout.startedAt, sets: last.sets, amounts: last.sets.map((x) => setAmount(r.kind, x.weight, x.reps, lastBw, x.baseWeight ?? base)) } : null
+        return { ...r, volume, amounts: work.map((x) => setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw, base)), prev }
       }),
     )
     return { summary, rows, records, next: await nextSuggestions(workoutId) }
@@ -129,10 +117,13 @@ export function WorkoutDetailPage() {
         }
       />
       <div className="space-y-3 px-4 pb-8 tabular-nums">
-        <p className="px-1 text-sm text-muted">
-          {state?.justFinished ? `${summary.workout.name} · ` : ''}
-          {date}
-        </p>
+        <button onClick={() => setTimeOpen(true)} className="-my-1 flex min-h-11 w-full items-center gap-2 px-1 text-left text-sm text-muted" aria-label="Datum und Dauer ändern">
+          <span>
+            {state?.justFinished ? `${summary.workout.name} · ` : ''}
+            {date} · {formatClock(summary.workout.startedAt)}–{formatClock(summary.workout.endedAt ?? summary.workout.startedAt)}
+          </span>
+          <Pencil className="size-3.5 shrink-0 text-muted/60" />
+        </button>
         <div className="grid grid-cols-2 gap-2">
           <Tile icon={<Clock />} value={formatDuration(summary.durationMs)} label="Dauer" />
           <Tile icon={<Dumbbell />} value={`${formatNumber(Math.round(kgToDisplay(summary.volume, unit)))} ${unit}`} label="Volumen" />
@@ -190,17 +181,10 @@ export function WorkoutDetailPage() {
               )}
               <ul className="space-y-0.5 text-sm">
                 {r.sets.map((s) => {
-                  // Ohne Ziel (z. B. importierte Trainings) gibt es nichts zu erreichen – dann keine Farbe
-                  const hit = s.targetReps == null ? undefined : (s.actualReps ?? 0) >= s.targetReps
                   const label = s.setType === 'warmup' ? 'W' : String(++workingNo)
                   const trendNow = s.setType === 'warmup' ? undefined : r.amounts[workingNo - 1]
-                  // Nur was sich ggü. dem gleichen Satz vom letzten Mal geändert hat, wird eingefärbt.
-                  // Wdh. zählen nur bei gleichem Gewicht – mehr Gewicht mit weniger Wdh. ist keine Verschlechterung.
-                  const before = s.setType === 'warmup' ? undefined : r.prev?.sets[workingNo - 1]
-                  const cmp = (a: number, b: number) => (a > b + 0.001 ? 'text-success' : a < b - 0.001 ? 'text-danger' : '')
-                  const weightCls = before && r.kind !== 'time' ? cmp(s.actualWeight ?? 0, before.weight) : ''
-                  const sameWeight = !!before && (r.kind === 'time' || Math.abs((s.actualWeight ?? 0) - before.weight) < 0.001)
-                  const repsCls = before ? (sameWeight ? cmp(s.actualReps ?? 0, before.reps) : '') : s.setType === 'warmup' || hit === undefined ? '' : hit ? 'text-success' : 'text-warn'
+                  const warm = s.setType === 'warmup'
+                  const tones = setTones(r.kind, { weight: s.actualWeight, reps: s.actualReps }, warm ? undefined : r.prev?.sets[workingNo - 1], warm ? undefined : s.targetReps)
                   const trendBefore = s.setType === 'warmup' ? undefined : r.prev?.amounts[workingNo - 1]
                   return (
                     <li key={s.id} className={r.prev ? cmpGrid : undefined}>
@@ -211,9 +195,9 @@ export function WorkoutDetailPage() {
                       >
                         <span className={`w-4 shrink-0 ${s.setType === 'warmup' ? 'text-accent' : 'text-muted'}`}>{s.setType === 'warmup' ? <Flame className="size-3.5" aria-label="Aufwärmsatz" /> : label}</span>
                         <span className="flex-1 font-semibold">
-                          {r.kind !== 'time' && <span className={weightCls}>{formatLoad(r.kind, s.actualWeight, unit)}</span>}
+                          {r.kind !== 'time' && <span className={tones.weight}>{formatLoad(r.kind, s.actualWeight, unit)}</span>}
                           {r.kind !== 'time' && ' × '}
-                          <span className={repsCls}>{formatAmount(r.kind, s.actualReps)}</span>
+                          <span className={tones.reps}>{formatAmount(r.kind, s.actualReps)}</span>
                           {s.rir != null && <span className="ml-1.5 text-xs text-muted">RIR {s.rir}</span>}
                         </span>
                         {trendNow != null && <Trend now={trendNow} before={trendBefore} />}
@@ -239,13 +223,13 @@ export function WorkoutDetailPage() {
               <div className="mt-2 flex gap-2">
                 <button
                   onClick={() => setEditing({ we: r.we, name: r.name, kind: r.kind, last: r.sets[r.sets.length - 1] })}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
                 >
                   <Plus className="size-3.5" /> Satz nachtragen
                 </button>
                 <button
                   onClick={() => { setNoteDraft(r.we.note ?? ''); setNoteFor({ we: r.we, name: r.name }) }}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-xs font-semibold text-muted active:bg-surface-2"
                 >
                   <NotebookPen className="size-3.5" /> {r.we.note ? 'Notiz ändern' : 'Notiz'}
                 </button>
@@ -284,7 +268,9 @@ export function WorkoutDetailPage() {
         </button>
       </Sheet>
 
-      <EditSetSheet key={editing?.set?.id ?? editing?.we.id} editing={editing} unit={unit} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/history', { replace: true })} />
+      <EditSetSheet key={editing?.set?.id ?? editing?.we.id} editing={editing} unit={unit} showRir={settings?.showRir ?? false} onClose={() => setEditing(null)} onDeletedWorkout={() => navigate('/history', { replace: true })} />
+
+      <WorkoutTimeSheet workout={summary.workout} open={timeOpen} onClose={() => setTimeOpen(false)} />
 
       <ConfirmSheet
         open={deleteOpen}
@@ -362,85 +348,6 @@ function FeedbackCard({ workout }: { workout: Workout }) {
   )
 }
 
-function EditSetSheet({ editing, unit, onClose, onDeletedWorkout }: { editing: Editing | null; unit: 'kg' | 'lbs'; onClose: () => void; onDeletedWorkout: () => void }) {
-  const set = editing?.set
-  const adding = !!editing && !set
-  const base = set ?? editing?.last
-  const [weight, setWeight] = useState(base?.actualWeight ?? 0)
-  const [reps, setReps] = useState(base?.actualReps ?? 0)
-  const [rir, setRir] = useState<number | undefined>(set?.rir)
-  const step = displayStep(editing?.we.weightStep || 2.5, unit)
-  const kind = editing?.kind ?? 'weight'
-
-  return (
-    <Sheet open={!!editing} onClose={onClose} title={adding ? `Satz nachtragen · ${editing?.name}` : (editing?.name ?? 'Satz')}>
-      <div className="space-y-3">
-        {kind !== 'time' && (
-          <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
-            <span className="text-sm font-medium">{kind === 'bodyweight' ? `Zusatz ± (${unit})` : `Gewicht (${unit})`}</span>
-            <Stepper
-              label="Gewicht"
-              value={kgToDisplay(weight, unit)}
-              step={step}
-              min={kgToDisplay(minWeight(kind), unit)}
-              max={1000}
-              decimal
-              stack={kind === 'weight' ? editing?.we.weightSteps?.map((w) => kgToDisplay(w, unit)) : undefined}
-              onChange={(v) => setWeight(displayToKg(v, unit))}
-            />
-          </div>
-        )}
-        <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2">
-          <span className="text-sm font-medium">{kind === 'time' ? 'Sekunden' : 'Wiederholungen'}</span>
-          <Stepper label={kind === 'time' ? 'Sekunden' : 'Wiederholungen'} value={reps} step={kind === 'time' ? 5 : 1} min={0} max={kind === 'time' ? 3600 : 100} onChange={setReps} />
-        </div>
-        {(adding || set?.setType !== 'warmup') && (
-          <div className="flex items-center gap-1.5">
-            <span className="w-12 pl-1 text-[11px] font-bold tracking-wider text-muted">RIR</span>
-            {[0, 1, 2, 3].map((v) => (
-              <button
-                key={v}
-                onClick={() => setRir(rir === v ? undefined : v)}
-                className={`h-10 flex-1 rounded-xl text-sm font-bold ${rir === v ? 'bg-text text-bg' : 'bg-surface-2 text-muted'}`}
-              >
-                {v === 3 ? '3+' : v}
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          onClick={async () => {
-            const input = { weight: kind === 'time' ? undefined : weight, reps, rir }
-            if (editing && !set) {
-              await addFinishedSet(editing.we.id, input)
-              toast('Satz nachgetragen')
-            } else if (set) {
-              await updateFinishedSet(set.id, input)
-              toast('Satz korrigiert')
-            }
-            onClose()
-          }}
-          className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-bg"
-        >
-          Speichern
-        </button>
-        {!adding && <button
-          onClick={async () => {
-            if (!set) return
-            const { workoutDeleted } = await deleteFinishedSet(set.id)
-            toast('Satz gelöscht')
-            onClose()
-            if (workoutDeleted) onDeletedWorkout()
-          }}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-warn"
-        >
-          <Trash2 className="size-4" /> Satz löschen
-        </button>}
-      </div>
-    </Sheet>
-  )
-}
-
 function Tile({ icon, value, label, tone }: { icon: ReactNode; value: string; label: string; tone?: 'up' | 'down' }) {
   const color = tone === 'up' ? 'text-success' : tone === 'down' ? 'text-danger' : ''
   return (
@@ -477,7 +384,7 @@ function TotalRow({ kind, unit, amounts, prev }: { kind: LoadKind; unit: 'kg' | 
     <div className={cmpGrid + ' mt-1.5 border-t border-surface-2 pt-2 text-sm'}>
       <div>
         <p className="text-[11px] font-bold tracking-wider text-muted uppercase">Gesamt{kind === 'time' ? 'zeit' : 'volumen'}</p>
-        <p className={`flex items-center gap-1.5 font-bold ${total < prevTotal - 0.005 ? 'text-danger' : 'text-success'}`}>
+        <p className={`flex items-center gap-1.5 font-bold ${total < prevTotal - 0.005 ? 'text-danger' : total > prevTotal + 0.005 ? 'text-success' : ''}`}>
           {fmt(total)}
           <Trend now={total} before={prevTotal} />
           {change != null && Math.abs(change) >= 0.0005 && <span className={`text-xs font-semibold ${change > 0 ? 'text-success' : 'text-danger'}`}>{formatDelta(change)}</span>}

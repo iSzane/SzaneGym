@@ -22,11 +22,10 @@ import {
   type Resolution,
 } from '@/domain/markdownImport'
 import { importPlan } from '@/domain/shareFormat'
+import { formatRest } from '@/lib/format'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 
 type Draft = Resolution | { kind: 'unresolved' }
-
-const fmtRest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /** Vorschau eines Text-Plans (z. B. von Claude): Übungen prüfen/zuordnen, dann importieren */
 export function TextImportView({ plan, onCancel }: { plan: MdPlan; onCancel: () => void }) {
@@ -103,7 +102,7 @@ export function TextImportView({ plan, onCancel }: { plan: MdPlan; onCancel: () 
   const effective = (e: MdExercise) => {
     const sets = e.sets ?? DEFAULT_SETS
     const reps = e.repMin != null ? (e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}–${e.repMax}`) : `${DEFAULT_REPS[0]}–${DEFAULT_REPS[1]}`
-    return [`${sets} × ${reps}`, e.restSeconds != null ? fmtRest(e.restSeconds) : null, e.weight != null ? `${String(e.weight).replace('.', ',')} kg` : null].filter(Boolean).join(' · ')
+    return [`${sets} × ${reps}`, e.restSeconds != null ? formatRest(e.restSeconds) : null, e.weight != null ? `${String(e.weight).replace('.', ',')} kg` : null].filter(Boolean).join(' · ')
   }
 
   return (

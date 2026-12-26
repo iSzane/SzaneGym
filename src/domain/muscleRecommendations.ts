@@ -1,4 +1,4 @@
-import type { Exercise, Muscle, ProgressionTrigger } from '@/db/types'
+import type { Exercise, Muscle } from '@/db/types'
 import { MUSCLE_LABELS } from '@/lib/labels'
 import { triggerMet } from './progression'
 
@@ -129,7 +129,6 @@ export interface ProgressionInput {
   /** Wiederholungsbereich und Steigerungsregel dieser Übung im Plan */
   repMin: number
   repMax: number
-  trigger: ProgressionTrigger
   /** Geplante Arbeitssätze – fehlen welche, gibt es noch kein Gewicht obendrauf */
   sets?: number
 }

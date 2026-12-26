@@ -4,31 +4,39 @@ import type { SzaneGymDB } from '@/db/db'
 import { db as defaultDb } from '@/db/db'
 import { ensureSeed } from '@/db/seed'
 import { setSetting } from '@/db/settings'
+import { isoDay } from '@/lib/date'
 
 export const BACKUP_FORMAT = 'szanegym.backup'
 export const BACKUP_FILE_EXTENSION = '.szanegym-backup'
 
-const rows = z.array(z.object({ id: z.string() }).loose())
+/**
+ * Tabellenzeilen: geprüft wird nur, was die App zwingend braucht (Verweise, Zeitpunkte, Zahlen zum Rechnen).
+ * Alles andere bleibt unverändert erhalten, damit auch ältere und neuere Backups lesbar sind.
+ */
+const rows = <T extends z.ZodRawShape>(shape: T) => z.array(z.object({ id: z.string().min(1), ...shape }).loose())
+const str = z.string()
+const number = z.number()
+const optionalNumber = z.number().nullish()
 
 const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
   version: z.literal(1),
   exportedAt: z.number(),
   data: z.object({
-    exercises: rows,
-    plans: rows,
-    planDays: rows,
-    planExercises: rows,
-    workouts: rows,
-    workoutExercises: rows,
-    workoutSets: rows,
-    personalRecords: rows,
+    exercises: rows({ key: str.min(1), name: str, primaryMuscle: str, equipment: str }),
+    plans: rows({ name: str }),
+    planDays: rows({ planId: str, name: str, orderIndex: number }),
+    planExercises: rows({ planDayId: str, exerciseId: str, orderIndex: number, sets: number, repMin: number, repMax: number, startWeight: optionalNumber }),
+    workouts: rows({ name: str, startedAt: number, endedAt: optionalNumber }),
+    workoutExercises: rows({ workoutId: str, exerciseId: str, orderIndex: number }),
+    workoutSets: rows({ workoutExerciseId: str, orderIndex: number, setType: str, actualWeight: optionalNumber, actualReps: optionalNumber, completedAt: optionalNumber }),
+    personalRecords: rows({ exerciseId: str, type: str, value: number }),
     settings: z.array(z.object({ key: z.string(), value: z.unknown() })),
     // Ab Körperdaten-Feature; ältere Backups haben das Feld nicht
-    bodyEntries: rows.default([]),
+    bodyEntries: rows({ date: number, weight: optionalNumber }).default([]),
     // Ab Gerätekatalog; fehlt es, bleiben die Geräte beim Wiederherstellen unverändert
-    machines: rows.optional(),
-    cardioSessions: rows.optional(),
+    machines: rows({ name: str, weights: z.array(number) }).optional(),
+    cardioSessions: rows({ date: number, minutes: number }).optional(),
   }),
 })
 
@@ -68,8 +76,7 @@ export async function exportBackup(db: SzaneGymDB = defaultDb): Promise<BackupFi
 }
 
 export function backupFileName(at = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `szanegym-backup-${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}${BACKUP_FILE_EXTENSION}`
+  return `szanegym-backup-${isoDay(at)}${BACKUP_FILE_EXTENSION}`
 }
 
 export function parseBackup(text: string): BackupFile {
@@ -85,7 +92,12 @@ export function parseBackup(text: string): BackupFile {
     throw new BackupError('Dieses Backup stammt aus einer neueren App-Version. Bitte aktualisiere die App.')
   }
   const result = backupSchema.safeParse(json)
-  if (!result.success) throw new BackupError('Die Backup-Datei ist beschädigt oder unvollständig.')
+  if (!result.success) {
+    // Stelle nennen (z. B. „workouts, Eintrag 3: startedAt“), damit sich ein Problem nachvollziehen lässt
+    const [, table, index, field] = result.error.issues[0]?.path ?? []
+    const where = typeof table === 'string' ? ` (${table}${typeof index === 'number' ? `, Eintrag ${index + 1}` : ''}${field != null ? `: ${String(field)}` : ''})` : ''
+    throw new BackupError(`Die Backup-Datei ist beschädigt oder unvollständig${where}.`)
+  }
   return result.data
 }
 
@@ -134,9 +146,10 @@ export async function restoreBackup(file: BackupFile, db: SzaneGymDB = defaultDb
         await db.machines.clear()
         await db.machines.bulkPut(d.machines as never[])
       }
+      // Eingebaute Übungen wieder einspielen (seedVersion wurde nicht übernommen) – noch in derselben Transaktion,
+      // damit auch ein Fehler hier alles zurücknimmt
+      await ensureSeed(db)
+      await setSetting('lastBackupAt', file.exportedAt, db)
     },
   )
-  // Eingebaute Übungen wieder einspielen (seedVersion wurde nicht übernommen)
-  await ensureSeed(db)
-  await setSetting('lastBackupAt', file.exportedAt, db)
 }

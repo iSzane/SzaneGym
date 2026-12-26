@@ -2,7 +2,7 @@
 import { loadSteps, nearestStep } from '@/domain/machines'
 import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
-import type { Exercise, PersonalRecord, PlanExercise, Workout, WorkoutExercise, WorkoutSet } from './types'
+import type { Exercise, PersonalRecord, PlanExercise, SetPlan, Workout, WorkoutExercise, WorkoutSet } from './types'
 import { defaultPlanExercise, getDayExercises } from './plans'
 import { newId } from '@/lib/id'
 import { getSettings } from './settings'
@@ -35,7 +35,7 @@ export async function exerciseHistory(
   for (const we of relevant) {
     const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).sortBy('orderIndex'))
       .filter((s) => s.completedAt && s.setType === 'working' && s.actualReps != null)
-      .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir }))
+      .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir, ...(we.baseWeight ? { baseWeight: we.baseWeight } : {}) }))
     if (!sets.length) continue
     // Kommt die Übung in einem Training mehrfach vor, ist das trotzdem EIN Training (Sätze in Reihenfolge der Übungen)
     const same = result.find((r) => r.workout.id === we.workoutId)
@@ -52,7 +52,7 @@ export async function exerciseHistory(
 }
 
 export function progressionParams(
-  pe: Pick<PlanExercise, 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'weightStep' | 'progressionTrigger' | 'startWeight'>,
+  pe: Pick<PlanExercise, 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'weightStep' | 'startWeight' | 'setPlans'>,
 ): ProgressionParams {
   return {
     sets: pe.sets,
@@ -60,12 +60,14 @@ export function progressionParams(
     repMax: pe.repMax,
     targetRir: pe.targetRir,
     weightStep: pe.weightStep,
-    trigger: pe.progressionTrigger,
     startWeight: pe.startWeight,
+    setPlans: pe.setPlans,
   }
 }
 
-/** Gewichtsstufen des Geräts (leer/undefined = freie Schritte) */
+/** Alle Satzgewichte im Plan fest vorgegeben → es gibt nichts automatisch zu steigern */
+const allWeightsFixed = (setPlans: SetPlan[] | undefined): setPlans is SetPlan[] => !!setPlans?.length && setPlans.every((s) => s.weight != null)
+
 /** Empfehlungen aus: statt eines Vorschlags dasselbe Gewicht und dieselben Wdh. wie zuletzt, ohne Hinweise */
 export function plainSuggestion(s: Suggestion, last: PerformedSet[], sets: number): Suggestion {
   if (s.type === 'first' || last.length === 0) return s
@@ -88,6 +90,7 @@ export function applyManualWeight(
   return { type: 'hold', weight: spec.startWeight || undefined, previousWeight: s.previousWeight, targetReps: Array.from({ length: spec.sets }, () => spec.repMin) }
 }
 
+/** Gewichtsstufen des Geräts (undefined = freie Schritte) */
 export async function machineWeights(machineId: string | undefined, db: SzaneGymDB = defaultDb, kind?: LoadKind): Promise<number[] | undefined> {
   if (!machineId) return undefined
   const machine = await db.machines.get(machineId)
@@ -135,6 +138,29 @@ export async function estimateStartFor(
   return estimateStartWeight({ equipment: exercise.equipment, category: exercise.category, primaryMuscle: exercise.primaryMuscle, repMax: spec.repMax, targetRir: spec.targetRir, weightStep: spec.weightStep }, sources)
 }
 
+type SuggestionSpec = Pick<PlanExercise, 'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'weightStep' | 'startWeight' | 'startWeightSetAt' | 'setPlans' | 'machineId'>
+
+/**
+ * Vorschlag fürs nächste Training einer Übung – die eine Stelle für Vorschau, Trainingsstart und Plangewicht:
+ * Verlauf → Progression → (Empfehlungen aus: wie zuletzt) → von Hand eingestelltes Gewicht.
+ */
+async function nextSuggestionFor(exercise: Exercise | undefined, spec: SuggestionSpec, at: number, db: SzaneGymDB, before?: number) {
+  const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
+  const ctx = await loadContext(exercise, at, db)
+  const weightSteps = await machineWeights(spec.machineId, db, ctx.kind)
+  let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
+  if ((await getSettings(db)).showSuggestions === false) suggestion = plainSuggestion(suggestion, last?.sets ?? [], spec.sets)
+  suggestion = applyManualWeight(suggestion, spec, last?.workout.startedAt)
+  return { last, ctx, weightSteps, suggestion }
+}
+
+/** Noch nie trainiert und kein Gewicht im Plan: Startgewicht aus ähnlichen Übungen schätzen (undefined = nichts zu schätzen) */
+async function withEstimatedStart(s: Suggestion, exercise: Exercise | undefined, spec: SuggestionSpec, at: number, weightSteps: number[] | undefined, db: SzaneGymDB): Promise<Suggestion | undefined> {
+  if (s.type !== 'first' || s.weight != null) return undefined
+  const est = await estimateStartFor(exercise, spec, at, db)
+  return est == null ? undefined : { ...s, weight: weightSteps ? nearestStep(weightSteps, est) : est }
+}
+
 export interface PlannedExercise {
   pe: PlanExercise
   exercise: Exercise | undefined
@@ -145,26 +171,14 @@ export interface PlannedExercise {
 /** Vorschläge für alle Übungen eines Trainingstags (für „Heute dran“ und den Trainingsstart). */
 export async function planDaySuggestions(planDayId: string, db: SzaneGymDB = defaultDb): Promise<PlannedExercise[]> {
   const pes = await getDayExercises(planDayId, db)
-  const suggestionsOn = (await getSettings(db)).showSuggestions !== false
   const exs = await db.exercises.bulkGet(pes.map((p) => p.exerciseId))
   return Promise.all(
     pes.map(async (pe, i) => {
-      const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
-      const ctx = await loadContext(exs[i], Date.now(), db)
-      const weightSteps = await machineWeights(pe.machineId, db, ctx.kind)
-      let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps })
-      if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last?.sets ?? [], pe.sets)
-      suggestion = applyManualWeight(suggestion, pe, last?.workout.startedAt)
-      if (suggestion.type === 'first' && suggestion.weight == null) {
-        const est = await estimateStartFor(exs[i], pe, Date.now(), db)
-        if (est != null) suggestion = { ...suggestion, weight: weightSteps ? nearestStep(weightSteps, est) : est }
-      }
-      return {
-        pe,
-        exercise: exs[i],
-        suggestion,
-        last: last?.sets ?? [],
-      }
+      const next = await nextSuggestionFor(exs[i], pe, Date.now(), db)
+      let suggestion = (await withEstimatedStart(next.suggestion, exs[i], pe, Date.now(), next.weightSteps, db)) ?? next.suggestion
+      // Feste Gewichte je Satz: zeigen, was wirklich ansteht, statt einer Steigerung, die nicht kommt
+      if (allWeightsFixed(pe.setPlans)) suggestion = { type: 'hold', weight: pe.setPlans[0]!.weight, targetReps: pe.setPlans.map((s) => s.repMax) }
+      return { pe, exercise: exs[i], suggestion, last: next.last?.sets ?? [] }
     }),
   )
 }
@@ -176,7 +190,7 @@ export async function getRunningWorkout(db: SzaneGymDB = defaultDb): Promise<Wor
 /** Plan-Vorgaben einer Übung (aus dem Plan oder Standardwerte) */
 type ExerciseSpec = Pick<
   PlanExercise,
-  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'progressionTrigger' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets' | 'setPlans'
+  'exerciseId' | 'sets' | 'repMin' | 'repMax' | 'targetRir' | 'restSeconds' | 'weightStep' | 'notes' | 'startWeight' | 'supersetGroup' | 'warmupSets' | 'setPlans'
 > & Partial<Pick<PlanExercise, 'machineId' | 'startWeightSetAt'>>
 
 /** Baut Übung + Sätze für ein Training inkl. Vorschlag aus der Historie. */
@@ -188,21 +202,13 @@ async function buildWorkoutExercise(
   before: number,
   db: SzaneGymDB,
 ): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }> {
-  const [last, beforeLast] = await exerciseHistory(spec.exerciseId, db, { before, limit: 2 })
-  const ctx = await loadContext(await db.exercises.get(spec.exerciseId), before, db)
-  const weightSteps = await machineWeights(spec.machineId, db, ctx.kind)
+  const exercise = await db.exercises.get(spec.exerciseId)
+  const next = await nextSuggestionFor(exercise, spec, before, db, before)
+  const { ctx, weightSteps } = next
+  const estimate = await withEstimatedStart(next.suggestion, exercise, spec, before, weightSteps, db)
+  const suggestion = estimate ?? next.suggestion
+  const estimatedStart = estimate ? true : undefined
   const baseWeight = (spec.machineId ? (await db.machines.get(spec.machineId))?.baseWeight : undefined) || undefined
-  let suggestion = suggestNext(last?.sets ?? [], beforeLast?.sets ?? [], { ...progressionParams(spec), ...kindParams(ctx), weightSteps })
-  if ((await getSettings(db)).showSuggestions === false) suggestion = plainSuggestion(suggestion, last?.sets ?? [], spec.sets)
-  suggestion = applyManualWeight(suggestion, spec, last?.workout.startedAt)
-  let estimatedStart: boolean | undefined
-  if (suggestion.type === 'first' && suggestion.weight == null) {
-    const est = await estimateStartFor(await db.exercises.get(spec.exerciseId), spec, before, db)
-    if (est != null) {
-      suggestion = { ...suggestion, weight: weightSteps ? nearestStep(weightSteps, est) : est }
-      estimatedStart = true
-    }
-  }
   const weId = newId()
   const we: WorkoutExercise = {
     id: weId,
@@ -216,7 +222,6 @@ async function buildWorkoutExercise(
     suggestionAccepted: suggestion.type === 'weight_up' || suggestion.type === 'weight_down' ? true : undefined,
     suggestionWeight: suggestion.weight,
     suggestionReason: suggestion.reason,
-    suggestionReps: suggestion.targetReps,
     previousWeight: suggestion.previousWeight,
     estimatedStart,
     repMin: spec.repMin,
@@ -248,14 +253,17 @@ async function buildWorkoutExercise(
       orderIndex: warmups.length + j,
       setType: 'working',
       targetWeight: sp?.weight ?? suggestion.weight,
+      ...(sp?.weight != null ? { fixedWeight: true } : {}),
       targetReps: sp ? (sp.weight != null ? sp.repMax : Math.min(sp.repMax, Math.max(sp.repMin, reps))) : reps,
     }
   })
   // Sind alle Gewichte fest vorgegeben, passt ein automatischer Gewichtsvorschlag nicht mehr
-  if (plans && plans.length > 0 && plans.every((p) => p.weight != null)) {
+  if (allWeightsFixed(plans)) {
     we.suggestionType = undefined
     we.suggestionAccepted = undefined
   }
+  // „Übernehmen“ nach „Verwerfen“ stellt genau diese Ziele wieder her (inkl. Wdh.-Bereich je Satz)
+  we.suggestionReps = working.map((s) => s.targetReps!)
   const sets = [...warmups, ...working]
   return { we, sets }
 }
@@ -409,13 +417,15 @@ export async function completeSet(setId: string, input: SetInput, db: SzaneGymDB
       draftReps: undefined,
       draftRir: undefined,
     })
-    // Gewicht eines Arbeitssatzes geändert → für die folgenden offenen Arbeitssätze übernehmen.
-    // Aufwärmsätze haben eigene, steigende Gewichte – ihre Änderung wirkt sich auf nichts anderes aus.
-    if (set.setType !== 'warmup' && input.weight != null && input.weight !== set.targetWeight) {
+    // Gewicht eines Arbeitssatzes geändert → für die folgenden offenen Arbeitssätze mit bisher gleichem Gewicht übernehmen.
+    // Bewusst andere Satzgewichte (100/90/80) bleiben stehen. Aufwärmsätze haben eigene, steigende Gewichte –
+    // ihre Änderung wirkt sich auf nichts anderes aus.
+    const before = set.actualWeight ?? set.targetWeight
+    if (set.setType !== 'warmup' && input.weight != null && input.weight !== before) {
       const later = await db.workoutSets.where('workoutExerciseId').equals(set.workoutExerciseId).toArray()
       await Promise.all(
         later
-          .filter((s) => s.orderIndex > set.orderIndex && !s.completedAt && s.setType !== 'warmup')
+          .filter((s) => s.orderIndex > set.orderIndex && !s.completedAt && s.setType !== 'warmup' && (s.targetWeight == null || s.targetWeight === before))
           .map((s) => db.workoutSets.update(s.id, { targetWeight: input.weight })),
       )
     }
@@ -437,9 +447,23 @@ export async function saveSetDraft(
     const patch: Partial<WorkoutSet> = {}
     if (draft.weight !== undefined) patch.draftWeight = draft.weight
     if (draft.reps !== undefined) patch.draftReps = draft.reps
-    if (draft.rir !== undefined) patch.draftRir = draft.rir ?? undefined
+    if (draft.rir !== undefined) {
+      patch.draftRir = draft.rir ?? undefined
+      // Abgewählt: auch das RIR eines wieder geöffneten Satzes gilt nicht mehr
+      if (draft.rir === null) patch.rir = undefined
+    }
     await db.workoutSets.update(setId, patch)
   })
+}
+
+/** Werte eines offenen Satzes. Vorrang: eigene Eingabe → bisheriges Ergebnis (wieder geöffneter Satz) → Ziel */
+export function openSetValues(set: WorkoutSet): { weight?: number; reps?: number; rir?: number; entered: boolean } {
+  return {
+    weight: set.draftWeight ?? set.actualWeight ?? set.targetWeight,
+    reps: set.draftReps ?? set.actualReps ?? set.targetReps,
+    rir: set.draftRir ?? set.rir,
+    entered: set.draftWeight != null || set.draftReps != null || set.actualReps != null,
+  }
 }
 
 /** Erledigten Satz wieder öffnen (zum Korrigieren). */
@@ -507,8 +531,10 @@ export async function dismissSuggestion(workoutExerciseId: string, db: SzaneGymD
   const workout = await db.workouts.get(we.workoutId)
   const [last] = await exerciseHistory(we.exerciseId, db, { before: workout?.startedAt, limit: 1 })
   const ctx = await loadContext(await db.exercises.get(we.exerciseId), workout?.startedAt ?? Date.now(), db)
-  const working = (await getExerciseSets(we.id, db)).filter((x) => x.setType === 'working').length
-  const s = dismissedSuggestion(last?.sets ?? [], { ...paramsFromSnapshot(we, working), ...kindParams(ctx) })
+  const working = (await getExerciseSets(we.id, db)).filter((x) => x.setType === 'working')
+  const range = { repMin: we.repMin ?? 6, repMax: we.repMax ?? 12 }
+  const setPlans = working.map((x) => ({ ...range, ...(x.fixedWeight ? { weight: x.targetWeight } : {}) }))
+  const s = dismissedSuggestion(last?.sets ?? [], { ...paramsFromSnapshot(we, working.length), ...kindParams(ctx), setPlans })
   await applyTargets(we.id, s.weight, s.targetReps, db)
   await db.workoutExercises.update(we.id, { suggestionAccepted: false })
 }
@@ -524,9 +550,10 @@ async function applyTargets(weId: string, weight: number | undefined, reps: numb
   const sets = await getExerciseSets(weId, db)
   const working = sets.filter((s) => s.setType === 'working' && !s.completedAt)
   const all = sets.filter((s) => s.setType === 'working')
-  await refreshWarmups(weId, db, weight)
+  // Fest vorgegebene Satzgewichte (und ihre Ziele) bleiben, wie sie im Plan stehen
+  await refreshWarmups(weId, db, all[0]?.fixedWeight ? all[0].targetWeight : weight)
   await Promise.all(
-    working.map((s) => {
+    working.filter((s) => !s.fixedWeight).map((s) => {
       const idx = all.findIndex((x) => x.id === s.id)
       return db.workoutSets.update(s.id, {
         targetWeight: weight,
@@ -536,14 +563,13 @@ async function applyTargets(weId: string, weight: number | undefined, reps: numb
   )
 }
 
-function paramsFromSnapshot(we: WorkoutExercise, sets: number, trigger: ProgressionParams['trigger'] = 'majority'): ProgressionParams {
+function paramsFromSnapshot(we: WorkoutExercise, sets: number): ProgressionParams {
   return {
     sets,
     repMin: we.repMin ?? 6,
     repMax: we.repMax ?? 12,
     targetRir: we.targetRir ?? 1,
     weightStep: we.weightStep ?? 2.5,
-    trigger,
   }
 }
 
@@ -609,11 +635,17 @@ export async function addFinishedSet(workoutExerciseId: string, input: SetInput,
 export interface FinishResult {
   workoutId: string
   newRecords: number
+  /** Gesetzt, wenn das Beenden vergessen wurde: Ende = letzter Satz statt jetzt */
+  correctedEnd?: number
 }
+
+/** So lange nach dem letzten Satz gilt ein Training als „vergessen zu beenden“ */
+const FORGOTTEN_AFTER_MS = 60 * 60_000
 
 /**
  * Training beenden: offene Sätze und Übungen ohne erledigten Satz werden verworfen,
- * neue Rekorde gespeichert. Ohne einen einzigen erledigten Satz wird das Training gelöscht (→ null).
+ * neue Rekorde gespeichert. Liegt der letzte Satz über eine Stunde zurück, wurde das Beenden vergessen –
+ * dann endet das Training beim letzten Satz. Ohne einen einzigen erledigten Satz wird das Training gelöscht (→ null).
  */
 export async function finishWorkout(workoutId: string, db: SzaneGymDB = defaultDb, feedback: WorkoutFeedback = {}): Promise<FinishResult | null> {
   const exerciseIds = [...new Set((await db.workoutExercises.where('workoutId').equals(workoutId).toArray()).map((we) => we.exerciseId))]
@@ -633,6 +665,7 @@ async function finishWorkoutTx(workoutId: string, db: SzaneGymDB, feedback: Work
     let completed = 0
     let planned = 0
     let newRecords = 0
+    let lastSetAt = 0
     for (const we of wes) {
       const sets = await db.workoutSets.where('workoutExerciseId').equals(we.id).toArray()
       const open = sets.filter((s) => !s.completedAt)
@@ -644,6 +677,7 @@ async function finishWorkoutTx(workoutId: string, db: SzaneGymDB, feedback: Work
         continue
       }
       completed += done.length
+      lastSetAt = Math.max(lastSetAt, ...done.map((s) => s.completedAt!))
       if (await updateRecords(we.exerciseId, done, workout?.startedAt ?? Date.now(), db)) newRecords++
     }
     if (completed === 0) {
@@ -651,8 +685,11 @@ async function finishWorkoutTx(workoutId: string, db: SzaneGymDB, feedback: Work
       await db.workouts.delete(workoutId)
       return null
     }
-    await db.workouts.update(workoutId, { endedAt: Date.now(), plannedSets: planned, ...cleanFeedback(feedback) })
-    return { workoutId, newRecords }
+    const now = Date.now()
+    const forgotten = now - lastSetAt > FORGOTTEN_AFTER_MS
+    const endedAt = forgotten ? Math.max(workout.startedAt, lastSetAt) : now
+    await db.workouts.update(workoutId, { endedAt, plannedSets: planned, ...cleanFeedback(feedback) })
+    return { workoutId, newRecords, ...(forgotten ? { correctedEnd: endedAt } : {}) }
   })
 }
 
@@ -732,25 +769,78 @@ export async function updateFinishedSet(setId: string, input: SetInput, db: Szan
   }
 }
 
+/** Alles, was beim Löschen eines Satzes verschwunden ist – zum Wiederherstellen */
+export interface DeletedSet {
+  set: WorkoutSet
+  exerciseId: string
+  /** War es der letzte Satz der Übung bzw. des Trainings, sind auch diese weg */
+  we?: WorkoutExercise
+  workout?: Workout
+}
+
 /** Satz aus einem abgeschlossenen Training löschen. Bleibt nichts übrig, verschwindet auch die Übung bzw. das Training. */
-export async function deleteFinishedSet(setId: string, db: SzaneGymDB = defaultDb): Promise<{ workoutDeleted: boolean }> {
-  const set = await db.workoutSets.get(setId)
-  if (!set) return { workoutDeleted: false }
-  const we = await db.workoutExercises.get(set.workoutExerciseId)
-  await db.workoutSets.delete(setId)
-  if (!we) return { workoutDeleted: false }
-  let workoutDeleted = false
-  const left = await db.workoutSets.where('workoutExerciseId').equals(we.id).count()
-  if (left === 0) {
-    await db.workoutExercises.delete(we.id)
-    if ((await db.workoutExercises.where('workoutId').equals(we.workoutId).count()) === 0) {
-      await db.workouts.delete(we.workoutId)
-      workoutDeleted = true
+export async function deleteFinishedSet(setId: string, db: SzaneGymDB = defaultDb): Promise<DeletedSet | undefined> {
+  const deleted = await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async (): Promise<DeletedSet | undefined> => {
+    const set = await db.workoutSets.get(setId)
+    const we = set && (await db.workoutExercises.get(set.workoutExerciseId))
+    if (!set || !we) return undefined
+    const gone: DeletedSet = { set, exerciseId: we.exerciseId }
+    await db.workoutSets.delete(setId)
+    if ((await db.workoutSets.where('workoutExerciseId').equals(we.id).count()) === 0) {
+      gone.we = we
+      await db.workoutExercises.delete(we.id)
+      if ((await db.workoutExercises.where('workoutId').equals(we.workoutId).count()) === 0) {
+        gone.workout = await db.workouts.get(we.workoutId)
+        await db.workouts.delete(we.workoutId)
+      }
     }
+    return gone
+  })
+  if (deleted) {
+    await rebuildRecords(deleted.exerciseId, db)
+    await syncPlanStartWeights([deleted.exerciseId], db)
   }
-  await rebuildRecords(we.exerciseId, db)
-  await syncPlanStartWeights([we.exerciseId], db)
-  return { workoutDeleted }
+  return deleted
+}
+
+/** „Rückgängig“ nach deleteFinishedSet */
+export async function restoreFinishedSet(d: DeletedSet, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async () => {
+    if (d.workout) await db.workouts.put(d.workout)
+    if (d.we) await db.workoutExercises.put(d.we)
+    // Übung inzwischen anderweitig gelöscht: keinen verwaisten Satz anlegen
+    if (!(await db.workoutExercises.get(d.set.workoutExerciseId))) throw new Error('Die Übung gibt es nicht mehr.')
+    await db.workoutSets.put(d.set)
+  })
+  await rebuildRecords(d.exerciseId, db)
+  await syncPlanStartWeights([d.exerciseId], db)
+}
+
+/** Längste Dauer, die sich für ein Training eintragen lässt */
+export const MAX_WORKOUT_MIN = 600
+
+/**
+ * Beginn und Dauer eines abgeschlossenen Trainings korrigieren. Die Sätze wandern mit; weil die Reihenfolge der
+ * Trainings Rekorde und Vorschläge bestimmt, werden beide neu berechnet. Wirft bei unmöglichen Zeiten.
+ */
+export async function updateWorkoutTime(workoutId: string, startedAt: number, endedAt: number, db: SzaneGymDB = defaultDb, now = Date.now()): Promise<void> {
+  if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || endedAt <= startedAt) throw new Error('Die Dauer muss größer als 0 sein.')
+  if (endedAt - startedAt > MAX_WORKOUT_MIN * 60_000) throw new Error('Länger als 10 Stunden geht nicht.')
+  if (endedAt > now) throw new Error('Das Training läge in der Zukunft.')
+  const exerciseIds = await db.transaction('rw', [db.workouts, db.workoutExercises, db.workoutSets], async () => {
+    const workout = await db.workouts.get(workoutId)
+    if (!workout?.endedAt) throw new Error('Nur abgeschlossene Trainings lassen sich ändern.')
+    const shift = startedAt - workout.startedAt
+    await db.workouts.update(workoutId, { startedAt, endedAt })
+    if (shift === 0) return []
+    const wes = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
+    await db.workoutSets.where('workoutExerciseId').anyOf(wes.map((we) => we.id)).modify((s) => {
+      if (s.completedAt) s.completedAt += shift
+    })
+    return [...new Set(wes.map((we) => we.exerciseId))]
+  })
+  for (const id of exerciseIds) await rebuildRecords(id, db)
+  if (exerciseIds.length) await syncPlanStartWeights(exerciseIds, db)
 }
 
 export interface NextSuggestion {
@@ -774,13 +864,14 @@ export async function nextSuggestions(workoutId: string, db: SzaneGymDB = defaul
     const sessions = await exerciseHistory(we.exerciseId, db, { limit: 2 })
     if (sessions[0]?.workout.id !== workoutId) continue
     const pe = we.planExerciseId ? await db.planExercises.get(we.planExerciseId) : undefined
+    if (allWeightsFixed(pe?.setPlans)) continue
     const doneCount = sessions[0].sets.length
     const ctx = await loadContext(exs[i], sessions[0].workout.startedAt, db)
     // Gleiche Stufen wie beim nächsten Trainingsstart: aktuelles Gerät der Planübung, sonst die Momentaufnahme
     const weightSteps = (pe ? await machineWeights(pe.machineId, db, ctx.kind) : undefined) ?? (we.weightSteps && we.weightSteps.length > 1 ? we.weightSteps : undefined)
     const suggestion = suggestNext(sessions[0].sets, sessions[1]?.sets ?? [], {
-      ...paramsFromSnapshot(we, pe?.sets ?? doneCount, pe?.progressionTrigger),
-      ...(pe ? { weightStep: pe.weightStep, repMin: pe.repMin, repMax: pe.repMax } : {}),
+      ...paramsFromSnapshot(we, pe?.sets ?? doneCount),
+      ...(pe ? { weightStep: pe.weightStep, repMin: pe.repMin, repMax: pe.repMax, setPlans: pe.setPlans } : {}),
       ...kindParams(ctx),
       weightSteps,
     })
@@ -814,17 +905,13 @@ export async function discardWorkout(workoutId: string, db: SzaneGymDB = default
  */
 export async function syncPlanStartWeights(exerciseIds?: string[], db: SzaneGymDB = defaultDb): Promise<number> {
   const pes = exerciseIds ? await db.planExercises.where('exerciseId').anyOf(exerciseIds).toArray() : await db.planExercises.toArray()
-  const suggestionsOn = (await getSettings(db)).showSuggestions !== false
   let changed = 0
   for (const pe of pes) {
     const exercise = await db.exercises.get(pe.exerciseId)
     if (!exercise || loadKind(exercise) === 'time') continue
-    const [last, beforeLast] = await exerciseHistory(pe.exerciseId, db, { limit: 2 })
+    const { last, ctx, suggestion } = await nextSuggestionFor(exercise, pe, Date.now(), db)
     if (!last) continue
-    if (pe.startWeightSetAt && pe.startWeightSetAt > last.workout.startedAt) continue
-    const ctx = await loadContext(exercise, Date.now(), db)
-    let suggestion = suggestNext(last.sets, beforeLast?.sets ?? [], { ...progressionParams(pe), ...kindParams(ctx), weightSteps: await machineWeights(pe.machineId, db, ctx.kind) })
-    if (!suggestionsOn) suggestion = plainSuggestion(suggestion, last.sets, pe.sets)
+    if (pe.startWeight != null && pe.startWeightSetAt && pe.startWeightSetAt > last.workout.startedAt) continue
     const weight = suggestion.weight ?? (ctx.kind === 'bodyweight' ? 0 : undefined)
     if (weight == null) continue
     if (pe.startWeight != null && Math.abs(pe.startWeight - weight) < 1e-9 && !pe.startWeightSetAt) continue

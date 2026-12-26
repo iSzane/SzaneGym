@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { buildClaudePrompt, isTextPlan, parseMarkdownPlan, type MdPlan } from '@/domain/markdownImport'
+import { FileTooLargeError, readTextFile } from '@/lib/file'
 import { ImportError, importPlan, parseImport, previewImport, type ImportMode, type ImportPreview } from '@/domain/shareFormat'
 import { copyText, readClipboardText } from '@/platform/share'
 import { TextImportView } from './TextImportView'
@@ -57,11 +58,11 @@ export function ImportPage() {
 
   const onFile = async (file: File | undefined) => {
     if (!file) return
-    if (file.size > 2_000_000) {
-      setError('Die Datei ist zu groß für einen Trainingsplan.')
-      return
+    try {
+      await analyse(await readTextFile(file, 2))
+    } catch (err) {
+      setError(err instanceof FileTooLargeError ? err.message : 'Datei konnte nicht gelesen werden')
     }
-    await analyse(await file.text())
   }
 
   const doImport = async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { freshDb } from '@/test/testDb'
 import { createPlanFromTemplate } from '@/domain/templates'
 import { createCustomExercise } from '@/db/exercises'
@@ -49,6 +49,34 @@ describe('Backup', () => {
     expect(() => parseBackup('{"format":"anderes"}')).toThrow(/keine SzaneGym/)
     expect(() => parseBackup('{"format":"szanegym.backup","version":2}')).toThrow(/neueren/)
     expect(() => parseBackup('{"format":"szanegym.backup","version":1,"exportedAt":1,"data":{}}')).toThrow(/beschädigt/)
+  })
+
+  it('prüft den Inhalt und nennt die kaputte Stelle', async () => {
+    const { db } = await filled()
+    const broken = async (change: (d: Record<string, Record<string, unknown>[]>) => void) => {
+      const file = JSON.parse(JSON.stringify(await exportBackup(db)))
+      change(file.data)
+      return () => parseBackup(JSON.stringify(file))
+    }
+    expect(await broken((d) => { d.workouts![0]!.startedAt = 'gestern' })).toThrow(/workouts, Eintrag 1: startedAt/)
+    expect(await broken((d) => { delete d.workoutSets![0]!.workoutExerciseId })).toThrow(/workoutSets, Eintrag 1/)
+    // Unbekannte Felder (neuere App) stören nicht und bleiben erhalten
+    const ok = await broken((d) => { d.plans![0]!.neu = 1 })
+    expect(ok().data.plans[0]).toMatchObject({ neu: 1 })
+  })
+
+  it('scheitert das Einspielen im letzten Schritt, bleiben die alten Daten vollständig', async () => {
+    const { db } = await filled()
+    const file = parseBackup(JSON.stringify(await exportBackup(db)))
+    const target = await freshDb()
+    await createPlanFromTemplate('full_body', target)
+    const before = await target.plans.toArray()
+    const spy = vi.spyOn(target.exercises, 'bulkPut').mockImplementationOnce((rows) => target.exercises.bulkAdd(rows as never[]) as never)
+      .mockImplementationOnce(() => Promise.reject(new Error('Katalog kaputt')) as never)
+    await expect(restoreBackup(file, target)).rejects.toThrow('Katalog kaputt')
+    spy.mockRestore()
+    expect(await target.plans.toArray()).toEqual(before)
+    expect(await target.workouts.count()).toBe(0)
   })
 
   it('Dateiname enthält das Datum', () => {

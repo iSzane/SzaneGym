@@ -8,6 +8,7 @@ import type { SzaneGymDB } from '@/db/db'
 import { db as defaultDb } from '@/db/db'
 import { getSettings, setSetting } from '@/db/settings'
 import { BACKUP_FILE_EXTENSION, exportBackup } from '@/domain/backup'
+import { isoDay } from '@/lib/date'
 import { isNative } from './index'
 
 export const AUTO_BACKUP_DIR = 'SzaneGym'
@@ -20,12 +21,6 @@ export interface BackupFs {
   writeFile(o: { path: string; data: string; directory: Directory; encoding: Encoding; recursive: boolean }): Promise<unknown>
   readdir(o: { path: string; directory: Directory }): Promise<{ files: { name: string }[] }>
   deleteFile(o: { path: string; directory: Directory }): Promise<void>
-}
-
-const day = (t: number) => {
-  const d = new Date(t)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 async function writeBackup(name: string, db: SzaneGymDB, fs: BackupFs): Promise<string> {
@@ -48,7 +43,7 @@ export async function runAutoBackupIfDue(
     if (now - (settings.lastAutoBackupAt ?? 0) < AUTO_BACKUP_INTERVAL_MS) return 'not-due'
     if ((await db.workouts.filter((w) => !!w.endedAt).count()) === 0) return 'not-due'
 
-    await writeBackup(`${AUTO_PREFIX}${day(now)}${BACKUP_FILE_EXTENSION}`, db, fs)
+    await writeBackup(`${AUTO_PREFIX}${isoDay(now)}${BACKUP_FILE_EXTENSION}`, db, fs)
     await setSetting('lastAutoBackupAt', now, db)
     await setSetting('autoBackupError', undefined, db)
 
@@ -73,5 +68,5 @@ export async function saveBeforeRestore(
 ): Promise<string | undefined> {
   if (!native) return undefined
   const stamp = new Date(now).toTimeString().slice(0, 5).replace(':', '')
-  return writeBackup(`szanegym-vor-einspielen-${day(now)}-${stamp}${BACKUP_FILE_EXTENSION}`, db, fs)
+  return writeBackup(`szanegym-vor-einspielen-${isoDay(now)}-${stamp}${BACKUP_FILE_EXTENSION}`, db, fs)
 }

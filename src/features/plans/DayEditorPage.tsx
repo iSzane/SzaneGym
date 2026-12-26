@@ -68,14 +68,9 @@ export function DayEditorPage() {
         eyebrow={plan?.name}
         backTo={`/plans/${planId}`}
         action={
-          <div className="flex gap-2">
-          <Link to={`/plans/${planId}/days/${day.id}/add`} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-bg" aria-label="Übung hinzufügen">
-            <Plus className="size-[22px]" strokeWidth={2.6} />
-          </Link>
           <button onClick={() => setMenuOpen(true)} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-muted" aria-label="Tag-Menü">
             <MoreVertical className="size-5" />
           </button>
-          </div>
         }
       />
       <div className="px-4 pb-6 tabular-nums">

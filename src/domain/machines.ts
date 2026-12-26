@@ -51,17 +51,6 @@ export function nearestStep(weights: number[], weight: number): number {
   return weights.reduce((best, w) => (Math.abs(w - weight) < Math.abs(best - weight) - 1e-9 ? w : best), weights[0]!)
 }
 
-/** Größter Abstand zwischen zwei Stufen – als grober Gewichtsschritt für Anzeigen */
-export function typicalStep(weights: number[]): number | undefined {
-  if (weights.length < 2) return undefined
-  const counts = new Map<number, number>()
-  for (let i = 1; i < weights.length; i++) {
-    const d = round(weights[i]! - weights[i - 1]!)
-    counts.set(d, (counts.get(d) ?? 0) + 1)
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0]
-}
-
 /** „2,5“ bzw. „2,5 2,5“ → Zusatzgewichte (Duplikate erlaubt, höchstens 4 Stifte) */
 export function parseAddOns(text: string): number[] {
   return text

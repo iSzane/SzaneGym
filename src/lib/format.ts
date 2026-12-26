@@ -21,10 +21,6 @@ export function formatNumber(n: number): string {
   return n.toLocaleString('de-DE', { maximumFractionDigits: 2 })
 }
 
-export function formatWeight(kg: number, unit: Settings['unit']): string {
-  return `${formatNumber(kgToDisplay(kg, unit))} ${unit}`
-}
-
 export function formatRest(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }

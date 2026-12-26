@@ -1,5 +1,6 @@
 // Export für CSV und PDF – reine Formatierung, die Daten kommen aus db/exportData.ts
-import { formatNumber } from '@/lib/format'
+import { isoDay } from '@/lib/date'
+import { formatNumber, formatRest } from '@/lib/format'
 import type { PdfLine } from './pdf'
 import type { PlanFile } from './shareFormat'
 
@@ -31,10 +32,6 @@ export interface ExportWorkout {
 
 const SET_LABEL = { warmup: 'Aufwärmen', working: 'Arbeitssatz', drop: 'Dropsatz' } as const
 
-const dateIso = (ms: number) => {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 const dateDe = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 /** Wert für eine CSV-Zelle (Semikolon-getrennt, Excel-Deutsch) */
@@ -58,7 +55,7 @@ export function workoutsToCsv(workouts: ExportWorkout[]): string {
         const label = s.type === 'warmup' ? 'W' : String(++no)
         rows.push(
           [
-            dateIso(w.startedAt),
+            isoDay(w.startedAt),
             w.name,
             w.durationMin,
             w.rating,
@@ -119,13 +116,12 @@ export function workoutsToPdfLines(workouts: ExportWorkout[], opts: { title: str
 }
 
 export function exportFileName(kind: 'csv' | 'pdf', label = 'trainings'): string {
-  return `szanegym-${label}-${dateIso(Date.now())}.${kind}`
+  return `szanegym-${label}-${isoDay(Date.now())}.${kind}`
 }
 
 /** PDF-Zeilen für einen Trainingsplan (aus der Teilen-Datei, also mit oder ohne Gewichte) */
 export function planToPdfLines(file: PlanFile): PdfLine[] {
   const names = new Map(file.exercises.map((e) => [e.key, e.name]))
-  const rest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
   const lines: PdfLine[] = [
     { cols: [{ text: file.plan.name }], size: 20, bold: true },
     { cols: [{ text: `${file.author ? 'von ' + file.author + ' · ' : ''}${file.plan.days.length} ${file.plan.days.length === 1 ? 'Trainingstag' : 'Trainingstage'}` }], size: 10, muted: true },
@@ -136,7 +132,7 @@ export function planToPdfLines(file: PlanFile): PdfLine[] {
     day.exercises.forEach((e, i) => {
       const name = names.get(e.exerciseKey) ?? e.exerciseKey
       const reps = e.repMin === e.repMax ? String(e.repMin) : `${e.repMin}-${e.repMax}`
-      lines.push({ cols: [{ text: `${i + 1}.`, x: 0 }, { text: name, x: 18 }, { text: `${e.sets} x ${reps}`, x: 300 }, { text: e.weight != null ? `${kg(e.weight)} kg` : '', x: 370 }, { text: `Pause ${rest(e.restSeconds)}`, x: 440 }], size: 10, bold: false, gapBefore: 4 })
+      lines.push({ cols: [{ text: `${i + 1}.`, x: 0 }, { text: name, x: 18 }, { text: `${e.sets} x ${reps}`, x: 300 }, { text: e.weight != null ? `${kg(e.weight)} kg` : '', x: 370 }, { text: `Pause ${formatRest(e.restSeconds)}`, x: 440 }], size: 10, bold: false, gapBefore: 4 })
       const extra: string[] = []
       if (e.warmupSets) extra.push(`${e.warmupSets} Aufwärmsätze`)
       extra.push(`Ziel: ${e.targetRir} Wdh. in Reserve`)

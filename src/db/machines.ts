@@ -22,7 +22,7 @@ export const catalogEntrySchema = z.object({
 })
 export type CatalogEntry = z.infer<typeof catalogEntrySchema>
 
-const catalogSchema = z.object({ version: z.number(), machines: z.array(catalogEntrySchema) })
+const catalogSchema = z.object({ version: z.number(), machines: z.array(catalogEntrySchema).max(2000) })
 export type MachineCatalog = z.infer<typeof catalogSchema>
 
 /**
@@ -52,9 +52,17 @@ export function loadCatalog(storage: Pick<Storage, 'getItem'> | undefined = glob
 
 /** Lädt den Katalog online. Gibt die neue Fassung zurück oder wirft einen Fehler (z. B. offline). */
 export async function refreshCatalog(fetchFn: typeof fetch = fetch, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): Promise<MachineCatalog> {
-  const res = await fetchFn(CATALOG_URL, { cache: 'no-store' })
-  if (!res.ok) throw new Error(`Katalog nicht erreichbar (${res.status})`)
-  const catalog = parseCatalog(await res.json())
+  // Schlechtes Netz im Gym: nach 10 s aufgeben statt ewig zu warten (gilt auch fürs Herunterladen selbst)
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 10_000)
+  let catalog: MachineCatalog | null
+  try {
+    const res = await fetchFn(CATALOG_URL, { cache: 'no-store', signal: abort.signal })
+    if (!res.ok) throw new Error(`Katalog nicht erreichbar (${res.status})`)
+    catalog = parseCatalog(await res.json())
+  } finally {
+    clearTimeout(timer)
+  }
   if (!catalog) throw new Error('Der Katalog hat ein unbekanntes Format.')
   storage?.setItem(CACHE_KEY, JSON.stringify(catalog))
   return catalog

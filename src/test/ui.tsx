@@ -6,6 +6,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach } from 'vitest'
 import { routes } from '@/app/App'
+import { markVersionSeen } from '@/app/whatsNew'
 import { useToast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { ensureSeed } from '@/db/seed'
@@ -23,8 +24,10 @@ afterEach(() => cleanup())
 /** Datenbank wie beim ersten App-Start: eingebaute Übungen + Standardplan */
 export async function freshApp(): Promise<void> {
   localStorage.clear()
+  // Neuerungen gelten als gesehen – sonst läge ihr Fenster über jedem Test mit Trainings
+  markVersionSeen()
   useRestTimer.getState().stop()
-  useToast.setState({ message: null })
+  useToast.getState().hide()
   // Tabellen leeren statt die Datenbank zu schließen – sonst stören noch laufende Abfragen der vorigen Seite
   await db.transaction('rw', db.tables, async () => {
     await Promise.all(db.tables.map((t) => t.clear()))

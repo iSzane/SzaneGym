@@ -12,6 +12,7 @@ import { MonthView } from '@/features/progress/MonthView'
 import { db } from '@/db/db'
 import { getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { estimateDayMinutes } from '@/domain/workoutEta'
 import { lastSavedAt } from '@/domain/backupReminder'
 import { DAY_MS, dayLabel, daysSince, lastDoneAt, periodStats, recencyClass, relativeDayLong, startOfWeek, workoutSummaries } from '@/db/stats'
 import { getRunningWorkout, planDaySuggestions, startWorkout } from '@/db/workouts'
@@ -77,7 +78,7 @@ export function TrainingPage() {
   const lastSaved = settings ? lastSavedAt(settings) : 0
   const backupDue = !!settings && (overview?.total ?? 0) > 0 && now - lastSaved > 7 * DAY_MS
   const increases = planned?.filter((p) => p.suggestion.type === 'weight_up').length ?? 0
-  const minutes = planned ? Math.round(planned.reduce((a, p) => a + p.pe.sets * (p.pe.restSeconds + 45), 0) / 60 / 5) * 5 : 0
+  const minutes = estimateDayMinutes((planned ?? []).map((p) => p.pe))
   const stats = overview?.stats
   const date = new Date(now).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
 

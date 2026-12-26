@@ -143,7 +143,7 @@ describe('Empfehlungen ausschalten', () => {
   it('ohne Empfehlungen gilt zuletzt: gleiches Gewicht und gleiche Wdh., keine Hinweise', async () => {
     const { plainSuggestion } = await import('./workouts')
     const { suggestNext } = await import('@/domain/progression')
-    const p = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5, trigger: 'majority' as const }
+    const p = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5 }
     const last = [{ weight: 50, reps: 12 }, { weight: 50, reps: 12 }]
     const s = suggestNext(last, [], p)
     expect(s.type).toBe('weight_up')

@@ -5,14 +5,14 @@ import { useNavigate } from 'react-router'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
-import { removePlanExercise, updatePlanExercise } from '@/db/plans'
+import { toastUndo } from '@/components/ui/Toast'
+import { removePlanExercise, restorePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
 import { loadSteps, nearestStep, stackMove } from '@/domain/machines'
-import { displayStep, displayToKg, formatNumber, formatRest, kgToDisplay } from '@/lib/format'
-
-const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
+import { displayStep, displayToKg, formatRest, kgToDisplay } from '@/lib/format'
+import { weightStepOptions } from '@/lib/weightSteps'
 
 /** Einstellungen einer Übung im Plan – Änderungen werden sofort gespeichert. */
 export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId: string | null; onClose: () => void }) {
@@ -129,7 +129,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
           <>
             <p className="mb-2 text-xs text-muted">Jeder Satz bekommt eigene Wdh.-Ziele{time ? '' : ' und ein eigenes Gewicht'} – z. B. Satz 1: 8–12 mit 30 kg, Satz 2: 8–12 mit 20 kg.</p>
             <button
-              onClick={() => saveSets(Array.from({ length: pe.sets }, () => ({ repMin: pe.repMin, repMax: pe.repMax, ...(pe.startWeight != null && !time ? { weight: pe.startWeight } : {}) })))}
+              onClick={() => saveSets(Array.from({ length: pe.sets }, () => ({ repMin: pe.repMin, repMax: pe.repMax })))}
               className="h-11 w-full rounded-xl bg-surface-2 text-sm font-semibold"
             >
               Pro Satz anpassen
@@ -190,6 +190,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
                 )}
               </div>
             ))}
+            {!time && plans!.every((p) => p.weight != null) && <p className="text-xs text-warn">Alle Gewichte sind fest – die App schlägt keine Steigerung vor. „Auto“ schaltet sie wieder ein.</p>}
             {plans!.length < 10 && (
               <button onClick={addPlanSet} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-muted">
                 <Plus className="size-4" /> Satz hinzufügen
@@ -229,13 +230,14 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
       {!time && (
         <Section title={isBodyweight ? 'Schritt für Zusatz / Unterstützung' : 'Gewichtsschritt für Steigerungen'}>
           <div className="flex flex-wrap gap-2">
-            {WEIGHT_STEPS.map((s) => (
+            {weightStepOptions(pe.weightStep, unit).map((s) => (
               <button
-                key={s}
-                onClick={() => set({ weightStep: s })}
-                className={`h-10 min-w-14 rounded-full px-3 text-sm font-medium ${pe.weightStep === s ? 'bg-accent text-bg' : 'bg-surface-2 text-muted'}`}
+                key={s.label}
+                onClick={() => set({ weightStep: s.kg })}
+                aria-pressed={s.selected}
+                className={`h-11 min-w-16 rounded-full px-3 text-sm font-medium ${s.selected ? 'bg-accent text-bg' : 'bg-surface-2 text-muted'}`}
               >
-                {formatNumber(s)} kg
+                {s.label}
               </button>
             ))}
           </div>
@@ -265,8 +267,9 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
 
       <button
         onClick={async () => {
-          await removePlanExercise(pe.id)
+          const removed = await removePlanExercise(pe.id)
           onClose()
+          if (removed) toastUndo(`„${exercise?.name ?? 'Übung'}“ entfernt`, () => restorePlanExercise(removed))
         }}
         className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-warn"
       >
@@ -311,7 +314,7 @@ function MiniStepper({
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100))
   const down = stackMove(stack, value, -1, step)
   const up = stackMove(stack, value, 1, step)
-  const btn = 'flex size-8 items-center justify-center rounded-[9px] bg-border text-lg active:bg-muted/40 disabled:opacity-30'
+  const btn = 'tap-44 flex size-8 items-center justify-center rounded-[9px] bg-border text-lg active:bg-muted/40 disabled:opacity-30'
   return (
     <div className="flex items-center justify-between tabular-nums" role="group" aria-label={label}>
       <button type="button" className={btn} disabled={value <= min || down == null} aria-label={`${label} verringern`} onClick={() => down != null && onChange(clamp(down))}>

@@ -1,9 +1,9 @@
 // Auswertungen für Startseite, Pläne und Fortschritt – KONZEPT.md Kap. 3.1 F.
 import type { SzaneGymDB } from './db'
 import { db as defaultDb } from './db'
-import type { Muscle, Workout, WorkoutSet } from './types'
+import type { Muscle, PersonalRecord, Workout, WorkoutSet } from './types'
 import { MUSCLES } from './types'
-import { bodyweightAt, compareSets, effectiveLoad, loadKind, scoreMetric, setScore, type ComparedSet, type LoadKind, type ScoreMetric } from '@/domain/load'
+import { bodyweightAt, compareSets, loadKind, scoreMetric, setScore, setVolume, type ComparedSet, type LoadKind, type ScoreMetric } from '@/domain/load'
 
 export const DAY_MS = 86_400_000
 
@@ -16,6 +16,18 @@ export interface WorkoutSummary {
   records: number
   /** Ø Veränderung je Übung ggü. dem vorherigen Training dieser Übung, Satz für Satz verglichen (null = kein Vergleich) */
   delta: number | null
+}
+
+/** Sätze mit echtem Rekord – die erste Zeile je Übung und Art ist nur die Basis (erstes Training) */
+export function realRecordSets(records: PersonalRecord[]): Set<string> {
+  const seen = new Set<string>()
+  const result = new Set<string>()
+  for (const r of [...records].sort((a, b) => a.achievedAt - b.achievedAt)) {
+    const k = `${r.exerciseId}:${r.type}`
+    if (seen.has(k)) result.add(r.workoutSetId)
+    else seen.add(k)
+  }
+  return result
 }
 
 /**
@@ -38,18 +50,7 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
     list.push(s)
     setsByWe.set(s.workoutExerciseId, list)
   }
-  const recordSetIds = new Set(records.map((r) => r.workoutSetId))
-  // Erste Rekordzeile je Übung ist nur die Basis, kein echter Rekord
-  const firstRecordIds = new Set<string>()
-  const seen = new Set<string>()
-  for (const r of [...records].sort((a, b) => a.achievedAt - b.achievedAt)) {
-    const k = `${r.exerciseId}:${r.type}`
-    if (!seen.has(k)) {
-      seen.add(k)
-      firstRecordIds.add(r.workoutSetId)
-    }
-  }
-
+  const recordSetIds = realRecordSets(records)
   const lastSets = new Map<string, { sets: ComparedSet[]; bw: number | undefined }>() // exerciseId → Arbeitssätze des letzten Trainings
   const result: WorkoutSummary[] = []
   for (const w of workouts) {
@@ -66,8 +67,8 @@ export async function workoutSummaries(db: SzaneGymDB = defaultDb): Promise<Work
       const kind = loadKind(exercises.get(we.exerciseId))
       setCount += done.length
       // Volumen = bewegte Last × Wdh. (Körpergewicht inkl. Körpergewicht, Halteübungen zählen nicht)
-      for (const s of done) if (s.setType !== 'warmup') volume += (effectiveLoad(kind, s.actualWeight, bw) + (kind === 'time' ? 0 : (we.baseWeight ?? 0))) * (kind === 'time' ? 0 : (s.actualReps ?? 0))
-      if (done.some((s) => recordSetIds.has(s.id) && !firstRecordIds.has(s.id))) recordCount++
+      for (const s of done) if (s.setType !== 'warmup') volume += setVolume(kind, s.actualWeight, s.actualReps ?? 0, bw, we.baseWeight)
+      if (done.some((s) => recordSetIds.has(s.id))) recordCount++
       const compared = done
         .filter((s) => s.setType === 'working' && s.actualReps)
         .sort((a, b) => a.orderIndex - b.orderIndex)
@@ -381,7 +382,6 @@ export async function muscleSources(muscle: Muscle, days: number, now = Date.now
     .sort((a, b) => Number(b.primary) - Number(a.primary) || b.value - a.value || a.name.localeCompare(b.name, 'de'))
 }
 
-/** „heute“, „gestern“, „vor 5 Tagen“, „vor 2 Wochen“, „vor 3 Monaten“ */
 /** Kalendertage seit dem Zeitpunkt (heute = 0) */
 export function daysSince(at: number, now = Date.now()): number {
   const today = new Date(now)
@@ -397,6 +397,7 @@ export function recencyClass(days: number | null): string {
   return 'text-success'
 }
 
+/** „heute“, „gestern“, „vor 5 Tagen“, „vor 2 Wochen“, „vor 3 Monaten“ */
 export function relativeDayLong(at: number, now = Date.now()): string {
   const days = daysSince(at, now)
   if (days <= 0) return 'heute'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateStack, normalizeWeights, parseWeights, stackMove, stepDown, stepUp, typicalStep } from './machines'
+import { generateStack, normalizeWeights, parseWeights, stackMove, stepDown, stepUp } from './machines'
 import { suggestNext, type ProgressionParams } from './progression'
 
 describe('Gewichtsstufen', () => {
@@ -27,13 +27,11 @@ describe('Gewichtsstufen', () => {
     expect(stepUp(w, 70)).toBeUndefined()
     expect(stepDown(w, 50)).toBe(40)
     expect(stepDown(w, 40)).toBeUndefined()
-    expect(typicalStep(w)).toBe(10)
-    expect(typicalStep([5])).toBeUndefined()
   })
 })
 
 describe('Progression mit Gerät', () => {
-  const p: ProgressionParams = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5, trigger: 'majority', weightSteps: [40, 50, 60, 70] }
+  const p: ProgressionParams = { sets: 2, repMin: 8, repMax: 12, targetRir: 1, weightStep: 2.5, weightSteps: [40, 50, 60, 70] }
   const done = (weight: number, reps: number) => [{ weight, reps }, { weight, reps }]
 
   it('springt auf die nächste echte Stufe statt +2,5 kg', () => {
@@ -109,7 +107,7 @@ describe('Unterstützungs-Maschine (Dip/Klimmzug)', () => {
     expect(loadSteps(stack, [2.5, 5], true)).toContain(-14.5)
   })
   it('Progression: weniger Unterstützung, leichter = mehr Unterstützung, immer auf echten Stufen', () => {
-    const p: ProgressionParams = { sets: 2, repMin: 6, repMax: 10, targetRir: 1, weightStep: 2.5, trigger: 'majority', weightSteps: loadSteps(stack, undefined, true), loadOffset: 80 }
+    const p: ProgressionParams = { sets: 2, repMin: 6, repMax: 10, targetRir: 1, weightStep: 2.5, weightSteps: loadSteps(stack, undefined, true), loadOffset: 80 }
     expect(suggestNext([{ weight: -26, reps: 10 }, { weight: -26, reps: 10 }], [], p)).toMatchObject({ type: 'weight_up', weight: -19 })
     expect(suggestNext([{ weight: -5, reps: 10 }, { weight: -5, reps: 10 }], [], p)).toMatchObject({ type: 'weight_up', weight: 0 })
     const below = [{ weight: -26, reps: 4 }, { weight: -26, reps: 4 }]

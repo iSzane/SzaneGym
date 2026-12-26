@@ -27,9 +27,17 @@ export function effectiveLoad(kind: LoadKind, weight: number | undefined, bodywe
   return Math.max(0, weight ?? 0)
 }
 
-/** Wert eines Satzes für Vergleiche: bewegte Last × Wdh. – bei Halteübungen die Sekunden */
-export function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
-  return kind === 'time' ? reps : effectiveLoad(kind, weight, bodyweight) * reps
+/**
+ * Bewegtes Volumen eines Satzes in kg: (Last + Eigengewicht des Geräts) × Wdh. Halteübungen bewegen nichts.
+ * Einzige Stelle für diese Rechnung – Übung, Training und Gesamtstatistik zeigen so dieselben Zahlen.
+ */
+export function setVolume(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined, baseWeight = 0): number {
+  return kind === 'time' ? 0 : (effectiveLoad(kind, weight, bodyweight) + baseWeight) * reps
+}
+
+/** Wert eines Satzes für Vergleiche: das Volumen – bei Halteübungen die Sekunden */
+export function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined, baseWeight = 0): number {
+  return kind === 'time' ? reps : setVolume(kind, weight, reps, bodyweight, baseWeight)
 }
 
 /** Woran Leistung gemessen wird: geschätztes 1RM, bei Körpergewicht ohne Gewichtseintrag die Wdh., bei Halteübungen die Sekunden */

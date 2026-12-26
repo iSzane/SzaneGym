@@ -30,7 +30,7 @@ export function SuggestionInfo({
           e.stopPropagation()
           setOpen(true)
         }}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted active:bg-surface-2"
+        className="tap-44 flex size-8 shrink-0 items-center justify-center rounded-full text-muted active:bg-surface-2"
         aria-label={`Warum diese Empfehlung für ${name}?`}
       >
         <Info className="size-[18px]" />

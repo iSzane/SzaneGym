@@ -2,7 +2,7 @@
  * Plan-Import aus Text (z. B. von Claude): Markdown-Tabellen oder Listen → Plan.
  * Reine Logik ohne Datenbank: Parser, Übungs-Zuordnung, Umwandlung ins PlanFile-Format.
  */
-import { EQUIPMENT, MUSCLES, type Equipment, type Exercise, type Muscle } from '@/db/types'
+import type { Equipment, Exercise, Muscle } from '@/db/types'
 import { newId } from '@/lib/id'
 import { PLAN_FORMAT, PLAN_FORMAT_VERSION, type PlanFile } from './shareFormat'
 
@@ -411,7 +411,6 @@ export function buildPlanFile(plan: MdPlan, planName: string, resolve: (rawName:
         targetRir: clamp(md.rir ?? 1, 0, 10),
         restSeconds: clamp(md.restSeconds ?? (category === 'compound' ? defaults.restCompoundSeconds : defaults.restIsolationSeconds), 0, 1800),
         weightStep,
-        progressionTrigger: 'all_sets',
         weight: md.weight != null && !time ? clamp(md.weight * 4, -1200, 8000) / 4 : null,
         warmupSets: 0,
         supersetGroup: null,
@@ -436,9 +435,6 @@ export function isTextPlan(input: string): boolean {
   const text = input.trim()
   return !!text && !text.startsWith('{') && !text.includes('SZANEGYM:')
 }
-
-export const KNOWN_MUSCLES: readonly Muscle[] = MUSCLES
-export const KNOWN_EQUIPMENT: readonly Equipment[] = EQUIPMENT
 
 // ---------- Prompt für Claude ----------
 

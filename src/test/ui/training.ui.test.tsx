@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { addCustomMachine, updateMachine } from '@/db/machines'
 import { getSettings, setSetting } from '@/db/settings'
 import { getDays, getDayExercises } from '@/db/plans'
+import type { WorkoutSet } from '@/db/types'
 import { db, freshApp, renderApp, screen, waitFor } from '../ui'
 
 beforeEach(freshApp)
@@ -35,11 +36,13 @@ describe('Training (Oberfläche)', () => {
     const done = await db.workoutSets.filter((s) => !!s.completedAt).toArray()
     expect(done).toHaveLength(1)
 
-    // Detailseite des Trainings, dann Historie: Monat aufklappen → Training ist gelistet
+    // Detailseite des Trainings, dann Historie: der aktuelle Monat ist schon offen
     expect(await screen.findByText('Geschafft! 💪')).toBeInTheDocument()
     await router.navigate('/history')
-    await user.click(await screen.findByText(/DEZEMBER|JANUAR|FEBRUAR|MÄRZ|APRIL|MAI|JUNI|JULI|AUGUST|SEPTEMBER|OKTOBER|NOVEMBER/))
     expect(await screen.findByText(workout!.name)).toBeInTheDocument()
+    // und lässt sich zuklappen
+    await user.click(screen.getByRole('button', { expanded: true }))
+    expect(screen.queryByText(workout!.name)).toBeNull()
   })
 
   it('jeder Satz merkt sich seine eigene Eingabe, auch beim Wechsel zu einem anderen Satz', async () => {
@@ -64,6 +67,21 @@ describe('Training (Oberfläche)', () => {
     await user.click(screen.getByRole('button', { name: 'Satz 1 erledigt' }))
     await waitFor(async () => expect((await db.workoutSets.filter((x) => !!x.completedAt).toArray()).map((x) => x.actualWeight)).toEqual([20]))
     expect(await screen.findByRole('textbox', { name: 'Gewicht' })).toHaveValue('18')
+  })
+
+  it('wieder geöffneter Satz: direkt abgehakt bleibt das Ergebnis, nicht das Ziel', async () => {
+    const { user } = await startTraining()
+    await user.click(await screen.findByRole('textbox', { name: 'Gewicht' }))
+    await user.keyboard('61')
+    await user.click(screen.getByRole('button', { name: 'Satz 1 erledigt' }))
+    await user.click(await screen.findByRole('button', { name: 'Satz 1 wieder öffnen' }))
+    await screen.findByRole('button', { name: 'Satz 1 erledigt' })
+    await user.click(screen.getByRole('button', { name: 'Satz 2' }))
+    // Inzwischen anderes Ziel – das eigene Ergebnis muss trotzdem gelten
+    const first = (await db.workoutSets.filter((x) => x.actualWeight === 61).toArray())[0]!
+    await db.workoutSets.update(first.id, { targetWeight: 40 })
+    await user.click(screen.getByRole('button', { name: 'Satz 1 erledigt' }))
+    await waitFor(async () => expect(await db.workoutSets.get(first.id)).toMatchObject({ actualWeight: 61, completedAt: expect.any(Number) }))
   })
 
   it('Training verwerfen löscht alles', async () => {
@@ -218,5 +236,30 @@ describe('Training (Oberfläche)', () => {
     await db.workoutSets.update('neu1', { actualWeight: 80, actualReps: 8, completedAt: Date.now() })
     expect((await screen.findAllByText('+1,3 %')).length).toBeGreaterThan(0)
     expect(router.state.location.pathname).toBe('/workout')
+  })
+
+  it('Abhaken lädt den Verlauf früherer Trainings nicht noch einmal', async () => {
+    const { user } = await startTraining()
+    const [we] = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    const workout = (await db.workouts.toArray())[0]!
+    await db.workouts.add({ id: 'alt', name: 'Alt', startedAt: workout.startedAt - 86_400_000, endedAt: workout.startedAt - 80_000_000, notes: '' })
+    await db.workoutExercises.add({ id: 'altWe', workoutId: 'alt', exerciseId: we!.exerciseId, orderIndex: 0, notes: '' })
+    await db.workoutSets.add({ id: 'altSatz', workoutExerciseId: 'altWe', orderIndex: 0, setType: 'working', actualWeight: 33, actualReps: 9, completedAt: 1 })
+    expect((await screen.findAllByText(/^\+?33 kg × 9$/)).length).toBeGreaterThan(0)
+
+    let reads = 0
+    const count = (s: WorkoutSet) => {
+      if (s?.id === 'altSatz') reads++
+      return s
+    }
+    db.workoutSets.hook('reading', count)
+    try {
+      await user.click(screen.getByRole('button', { name: 'Satz 1 erledigt' }))
+      await screen.findByRole('button', { name: 'Satz 1 wieder öffnen' })
+      await new Promise((r) => setTimeout(r, 300))
+      expect(reads).toBe(0)
+    } finally {
+      db.workoutSets.hook('reading').unsubscribe(count)
+    }
   })
 })

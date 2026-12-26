@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, ChevronRight, Cog, ClipboardCheck, ClipboardPaste, Download, Hourglass, LayoutTemplate, Library, Minus, Plus, Share2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Cog, ClipboardCheck, ClipboardPaste, Hourglass, LayoutTemplate, Library, Minus, Plus, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { headerButton, PageHeader } from '@/components/ui/PageHeader'
@@ -8,6 +8,7 @@ import { db } from '@/db/db'
 import { createPlan, getDayExercises, getDays, nextPlanDay } from '@/db/plans'
 import { useSettings } from '@/db/settings'
 import { DAY_MS, daysSince, recencyClass, dayShortLabel, relativeDay, workoutSummaries } from '@/db/stats'
+import { estimateDayMinutes } from '@/domain/workoutEta'
 import { DEFAULT_LABEL_COLOR } from '@/lib/labelColors'
 import { DayBadge } from '@/components/DayBadge'
 import { formatDelta } from '@/features/workout/formatStats'
@@ -46,8 +47,7 @@ export function PlansPage() {
             ...d,
             count: pes.length,
             sets: pes.reduce((a, p) => a + p.sets, 0),
-            // Dauer wie auf dem Training-Tab geschätzt: Sätze × (Pause + 45 s), auf 5 min gerundet
-            minutes: Math.round(pes.reduce((a, p) => a + p.sets * (p.restSeconds + 45), 0) / 60 / 5) * 5,
+            minutes: estimateDayMinutes(pes),
             when: last ? relativeDay(last.workout.startedAt) : 'noch nie',
             whenDays: last ? daysSince(last.workout.startedAt) : null,
             isNext: d.id === next?.id,
@@ -87,14 +87,9 @@ export function PlansPage() {
       <PageHeader
         title="Pläne"
         action={
-          <div className="flex gap-2">
-            <Link to="/import" className={headerButton.replace('text-muted', 'text-accent')} aria-label="Plan importieren">
-              <Download className="size-5" />
-            </Link>
-            <button onClick={() => setNewOpen(true)} className={`${headerButton} !bg-accent !text-bg`} aria-label="Neuer Plan">
-              <Plus className="size-[22px]" strokeWidth={2.6} />
-            </button>
-          </div>
+          <button onClick={() => setNewOpen(true)} className={`${headerButton} !bg-accent !text-bg`} aria-label="Neuer Plan">
+            <Plus className="size-[22px]" strokeWidth={2.6} />
+          </button>
         }
       />
       <div className="space-y-3 px-4 pb-6 tabular-nums">

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { BadgeCheck, ChevronRight, Cloud, Download, Plus, Search, Share2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { PageHeader, headerButton } from '@/components/ui/PageHeader'
 import { ConfirmSheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/Toast'
@@ -9,6 +9,7 @@ import { addCatalogMachine, addCustomMachine, deleteMachine, importMachines, loa
 import type { Machine } from '@/db/types'
 import { buildMachinesFile, machineFileName, MachinesFileError, parseMachinesFile } from '@/domain/machineShare'
 import { formatNumber } from '@/lib/format'
+import { FileTooLargeError, readTextFile } from '@/lib/file'
 import { shareFile } from '@/platform/share'
 import { MachineSheet } from './MachineSheet'
 
@@ -44,15 +45,10 @@ export function MachinesPage() {
   const [status, setStatus] = useState<{ busy: boolean; text?: string }>({ busy: false })
 
   const q = query.trim().toLowerCase()
-  const match = (s: string) => !q || s.toLowerCase().includes(q)
+  const match = (m: { name: string; brand: string; series?: string }) => !q || `${m.name} ${m.brand} ${m.series ?? ''}`.toLowerCase().includes(q)
   const added = new Set((mine ?? []).map((m) => m.catalogKey))
-  const mineShown = (mine ?? []).filter((m) => match(`${m.name} ${m.brand} ${m.series ?? ''}`))
-  const catalogShown = useMemo(
-    // oxlint-disable-next-line react/memo-dependencies -- match() hängt nur von q ab
-    () => catalog.machines.filter((c) => !added.has(c.key) && match(`${c.name} ${c.brand} ${c.series ?? ''}`)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog, mine, q],
-  )
+  const mineShown = (mine ?? []).filter(match)
+  const catalogShown = catalog.machines.filter((c) => !added.has(c.key) && match(c))
 
   const refresh = async () => {
     setStatus({ busy: true })
@@ -79,10 +75,10 @@ export function MachinesPage() {
   const importFile = async (file: File | undefined) => {
     if (!file) return
     try {
-      const r = await importMachines(parseMachinesFile(await file.text()))
+      const r = await importMachines(parseMachinesFile(await readTextFile(file, 1)))
       toast(`Importiert: ${r.added} neu, ${r.filled} Stufen ergänzt, ${r.kept} unverändert`)
     } catch (err) {
-      toast(err instanceof MachinesFileError ? err.message : 'Datei konnte nicht gelesen werden')
+      toast(err instanceof MachinesFileError || err instanceof FileTooLargeError ? err.message : 'Datei konnte nicht gelesen werden')
     }
   }
   const add = async (entry: CatalogEntry) => {

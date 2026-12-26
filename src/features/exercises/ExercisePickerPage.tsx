@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { toast } from '@/components/ui/Toast'
 import { db } from '@/db/db'
 import { addExerciseToDay, getDayExercises, swapPlanExercise } from '@/db/plans'
+import { syncPlanStartWeights } from '@/db/workouts'
 import { ExerciseList } from './ExerciseList'
 
 export function ExercisePickerPage() {
@@ -37,6 +38,8 @@ export function ExercisePickerPage() {
           onPick={async (exercise) => {
             if (swapId) {
               await swapPlanExercise(swapId, exercise)
+              // Schon trainiert? Dann steht das Gewicht fürs nächste Mal sofort im Plan
+              await syncPlanStartWeights([exercise.id])
               toast(swapOld ? `${exercise.name} statt ${swapOld.name}` : `${exercise.name} getauscht`)
             } else {
               await addExerciseToDay(dayId, exercise)

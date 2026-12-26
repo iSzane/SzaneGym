@@ -1,7 +1,9 @@
+import './lib/zodConfig'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './app/App'
+import { ErrorScreen } from './app/ErrorScreen'
 import { db } from './db/db'
 import { ensureSeed } from './db/seed'
 import { ensureDefaultPlan } from './domain/templates'
@@ -20,11 +22,7 @@ async function start() {
     await markTutorialForExistingUsers(db)
   } catch (err) {
     console.error('Datenbank konnte nicht initialisiert werden', err)
-    root.render(
-      <div className="p-6 text-warn">
-        Die Datenbank konnte nicht geöffnet werden. Bitte die App neu starten.
-      </div>,
-    )
+    root.render(<ErrorScreen error={err} startup />)
     return
   }
   void requestPersistentStorage()

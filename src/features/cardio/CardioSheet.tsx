@@ -3,13 +3,8 @@ import { useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { addCardioSession, deleteCardioSession, updateCardioSession } from '@/db/cardio'
 import type { CardioSession } from '@/db/types'
+import { isoDay } from '@/lib/date'
 import { CARDIO_INTENSITIES, CARDIO_INTENSITY_LABELS, CARDIO_TYPES, CARDIO_TYPE_LABELS, type CardioIntensity, type CardioType } from '@/domain/cardio'
-
-const dateValue = (ms: number) => {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
 
 /** Eine Ausdauereinheit erfassen oder bearbeiten */
 export function CardioSheet({ value, onClose }: { value: CardioSession | 'new' | null; onClose: () => void }) {
@@ -22,7 +17,7 @@ function Form({ existing, onClose }: { existing?: CardioSession; onClose: () => 
   const [type, setType] = useState<CardioType>(existing?.type ?? 'run')
   const [minutes, setMinutes] = useState(existing ? String(existing.minutes) : '')
   const [intensity, setIntensity] = useState<CardioIntensity>(existing?.intensity ?? 'easy')
-  const [date, setDate] = useState(dateValue(existing?.date ?? Date.now()))
+  const [date, setDate] = useState(isoDay(existing?.date ?? Date.now()))
   const [avgHr, setAvgHr] = useState(existing?.avgHr ? String(existing.avgHr) : '')
   const [rpe, setRpe] = useState(existing?.rpe ? String(existing.rpe) : '')
   const [distance, setDistance] = useState(existing?.distanceKm ? String(existing.distanceKm).replace('.', ',') : '')
@@ -60,7 +55,7 @@ function Form({ existing, onClose }: { existing?: CardioSession; onClose: () => 
         </label>
         <label>
           <span className={head}>Datum</span>
-          <input type="date" value={date} max={dateValue(Date.now())} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} aria-label="Datum" />
+          <input type="date" value={date} max={isoDay(Date.now())} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} aria-label="Datum" />
         </label>
         <label>
           <span className={head}>Dauer (Min.)</span>

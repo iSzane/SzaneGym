@@ -10,10 +10,9 @@ import { createCustomExercise, updateCustomExercise } from '@/db/exercises'
 import { addExerciseToDay } from '@/db/plans'
 import { EQUIPMENT, MUSCLES, type Equipment, type Exercise, type ExerciseCategory, type ExerciseType, type Muscle } from '@/db/types'
 import { addExerciseToWorkout, getRunningWorkout, swapWorkoutExercise } from '@/db/workouts'
-import { formatNumber } from '@/lib/format'
+import { useSettings } from '@/db/settings'
+import { weightStepOptions } from '@/lib/weightSteps'
 import { DEFAULT_WEIGHT_STEP, EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
-
-const WEIGHT_STEPS = [1, 1.25, 2, 2.5, 5]
 
 /** Neue eigene Übung anlegen – oder (mit /exercises/:exerciseId/edit) eine bestehende bearbeiten. */
 export function NewExercisePage() {
@@ -33,6 +32,7 @@ export function NewExercisePage() {
 
 function ExerciseForm({ existing }: { existing?: Exercise }) {
   const navigate = useNavigate()
+  const unit = useSettings()?.unit ?? 'kg'
   const [params] = useSearchParams()
   const planId = params.get('plan')
   const dayId = params.get('day')
@@ -153,7 +153,7 @@ function ExerciseForm({ existing }: { existing?: Exercise }) {
             <Field label="Gewichtsschritt">
               <Select
                 value={String(step)}
-                options={WEIGHT_STEPS.map((w) => [String(w), `${formatNumber(w)} kg`])}
+                options={weightStepOptions(step, unit).map((o) => [String(o.kg), o.label])}
                 onChange={(w) => {
                   setStep(Number(w))
                   setStepTouched(true)

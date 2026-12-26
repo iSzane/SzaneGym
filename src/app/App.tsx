@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AppLayout } from './AppLayout'
+import { RouteErrorScreen } from './ErrorScreen'
 import { TrainingPage } from '@/features/training/TrainingPage'
 import { PlansPage } from '@/features/plans/PlansPage'
 import { TemplatesPage } from '@/features/plans/TemplatesPage'
@@ -24,6 +25,7 @@ import { WorkoutDetailPage } from '@/features/workout/WorkoutDetailPage'
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
+    errorElement: <RouteErrorScreen />,
     children: [
       { index: true, element: <TrainingPage /> },
       { path: 'plans', element: <PlansPage /> },

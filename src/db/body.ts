@@ -42,20 +42,16 @@ export async function deleteBodyEntry(id: string, db: SzaneGymDB = defaultDb): P
   await db.bodyEntries.delete(id)
 }
 
+/** „Rückgängig“ nach deleteBodyEntry (pro Tag gibt es nur einen Eintrag – ein inzwischen neuer bleibt) */
+export async function restoreBodyEntry(entry: BodyEntry, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', db.bodyEntries, async () => {
+    if (await db.bodyEntries.where('date').equals(entry.date).first()) throw new Error('Für diesen Tag gibt es schon einen neuen Eintrag.')
+    await db.bodyEntries.put(entry)
+  })
+}
+
 /** Body-Mass-Index (kg / m²), auf eine Nachkommastelle */
 export function bmi(weightKg: number, heightCm: number): number {
   const m = heightCm / 100
   return Math.round((weightKg / (m * m)) * 10) / 10
-}
-
-/** Gewichtsveränderung ggü. dem jüngsten Eintrag, der mindestens `days` Tage älter ist (null = kein Vergleich) */
-export function weightChange(entries: BodyEntry[], days: number): number | null {
-  const withWeight = entries.filter((e) => e.weight != null)
-  const latest = withWeight[0]
-  if (!latest) return null
-  // Kalendertage statt fester Millisekunden – sonst verschiebt die Zeitumstellung die Grenze um eine Stunde
-  const limit = new Date(latest.date)
-  limit.setDate(limit.getDate() - days)
-  const ref = withWeight.find((e) => e.date <= limit.getTime())
-  return ref ? Math.round((latest.weight! - ref.weight!) * 10) / 10 : null
 }

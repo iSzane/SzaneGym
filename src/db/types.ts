@@ -46,7 +46,6 @@ export interface Exercise {
   archivedAt?: number
 }
 
-export type ProgressionTrigger = 'majority' | 'all_sets' | 'first_set'
 
 export interface Plan {
   id: string
@@ -91,7 +90,6 @@ export interface PlanExercise {
   /** Zeitpunkt, an dem das Gewicht von Hand eingestellt wurde – neuer als das letzte Training = gilt fürs nächste */
   startWeightSetAt?: number
   weightStep: number
-  progressionTrigger: ProgressionTrigger
   notes: string
   /** Aufwärmsätze, die beim Trainingsstart automatisch vor die Arbeitssätze kommen */
   warmupSets?: number
@@ -174,12 +172,11 @@ export interface SuggestionReason {
   reps: number[]
   repMin: number
   repMax: number
-  trigger: ProgressionTrigger
   /** Gewichtsschritt (kg) */
   step: number
   /** Sätze, die das Wdh.-Maximum erreicht haben */
   atMax: number
-  /** RIR ≥ 4: doppelter Gewichtsschritt */
+  /** Sehr viel Reserve in allen Sätzen (RIR 3+): doppelter Gewichtsschritt */
   veryEasy?: boolean
   /** Kein Gewicht zum Steigern (reines Körpergewicht bzw. Schritt 0) */
   noWeightStep?: boolean
@@ -235,6 +232,8 @@ export interface WorkoutSet {
   setType: SetType
   targetWeight?: number
   targetReps?: number
+  /** Gewicht ist im Plan für genau diesen Satz festgelegt – Vorschläge ändern es nicht */
+  fixedWeight?: boolean
   actualWeight?: number
   actualReps?: number
   rir?: number

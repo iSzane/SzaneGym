@@ -10,6 +10,7 @@ import { useAndroidBackButton } from '@/platform/backButton'
 import { useSettings } from '@/db/settings'
 import { Tutorial } from '@/features/onboarding/Tutorial'
 import { BackupReminder } from '@/features/onboarding/BackupReminder'
+import { useWhatsNew, WhatsNewSheet } from '@/features/onboarding/WhatsNew'
 import { startTutorial, useTutorial } from '@/features/onboarding/tutorialStore'
 
 const TABS: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
@@ -32,6 +33,9 @@ export function AppLayout() {
   const fullscreen = pathname.startsWith('/workout')
   const tutorialOpen = useTutorial((s) => s.open)
   const tutorialPending = !!settings && settings.tutorialDone !== true
+  // Fenster auf der Startseite nacheinander: Rundgang, dann Neuerungen, dann Backup-Erinnerung
+  const home = pathname === '/' && !tutorialOpen && !tutorialPending
+  const whatsNew = useWhatsNew()
   // Erster Start: Rundgang anbieten (nicht mitten im Training)
   useEffect(() => {
     if (tutorialPending && !fullscreen) startTutorial()
@@ -54,7 +58,8 @@ export function AppLayout() {
       <ShareRetryHost />
       <UpdatePrompt />
       <Tutorial />
-      <BackupReminder enabled={pathname === '/' && !tutorialOpen && !tutorialPending} />
+      <WhatsNewSheet notes={whatsNew.notes} open={home && !!settings} onClose={whatsNew.close} />
+      <BackupReminder enabled={home && whatsNew.notes.length === 0} />
       {!fullscreen && (
         <nav className="pb-safe border-t border-surface-2 bg-[#0f1215]">
           <ul className="mx-auto flex max-w-lg">

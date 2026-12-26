@@ -10,7 +10,6 @@ const p = (over: Partial<ProgressionParams> = {}): ProgressionParams => ({
   repMax: 10,
   targetRir: 1,
   weightStep: 2.5,
-  trigger: 'majority',
   ...over,
 })
 const sets = (w: number, ...reps: number[]) => reps.map((r) => ({ weight: w, reps: r }))

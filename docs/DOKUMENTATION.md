@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.39.0, 24.12.2026 |
+| **Stand** | Version 0.40.0, 26.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -139,12 +139,14 @@ Der Code ist in klar getrennte Schichten aufgeteilt. Abhängigkeiten zeigen nur 
 
 Es gibt deshalb keinen zentralen Datenspeicher im Arbeitsspeicher, den man synchron halten müsste: **die Datenbank ist die einzige Quelle der Wahrheit.**
 
+Im laufenden Training (`useRunningWorkout`) sind es bewusst zwei Abfragen: das Training selbst und der Verlauf früherer Trainings. Der Verlauf wird nur einmal je Übung geladen, nicht bei jeder Eingabe. Die Uhr läuft nur im `TimePanel`, damit nicht jede Sekunde die ganze Seite neu gezeichnet wird.
+
 ### 3.3 Startablauf (`src/main.tsx`)
 
 1. **`ensureSeed`** – legt die eingebauten Übungen an bzw. aktualisiert sie, wenn die Seed-Version gestiegen ist (siehe 10.).
 2. **`ensureDefaultPlan`** – beim allerersten Start wird der Standardplan „OK / UK“ angelegt und aktiviert (nur einmal; wer ihn löscht, bekommt ihn nicht wieder).
 3. **`markTutorialForExistingUsers`** – wer beim Update schon Trainings hat, bekommt den Rundgang nicht ungefragt (setzt nur das neue Feld `tutorialDone`).
-4. Schlägt die Datenbank fehl, erscheint ein Hinweis statt der App.
+4. Schlägt die Datenbank fehl, erscheint die Fehlerseite (`src/app/ErrorScreen.tsx`) mit „Neu laden“ und „Backup sichern“. Dieselbe Seite fängt auch Anzeigefehler einzelner Seiten ab (`errorElement` des Routers); ein bereitliegendes App-Update lässt sich dort ebenfalls laden.
 5. **`requestPersistentStorage`** – bittet den Browser, die Daten nicht automatisch zu löschen (wichtig auf dem iPhone).
 6. Die App wird gerendert.
 7. Im Hintergrund: **`runAutoBackupIfDue`** (Android: Sicherung alle 7 Tage) und **`syncPlanStartWeights`** (Plangewichte auf aktuellen Stand bringen, siehe 5.7).
@@ -237,19 +239,19 @@ Neue Felder ohne Index (z. B. `PlanDay.icon`) brauchen keine neue Schema-Version
    5. Sind Empfehlungen ausgeschaltet: stattdessen dasselbe Gewicht und dieselben Wdh. wie zuletzt.
    6. **Von Hand eingestelltes Gewicht** hat Vorrang, wenn es nach dem letzten Training gesetzt wurde (siehe 5.7).
    7. Noch nie trainiert und kein Startgewicht: **Startgewicht schätzen** (siehe 5.5).
-   8. **Sätze anlegen:** zuerst Aufwärmsätze (5.6), dann die Arbeitssätze mit Zielgewicht und Ziel-Wdh. Gibt es Einzelvorgaben je Satz (`setPlans`), gelten diese: ein fest vorgegebenes Gewicht mit Wdh.-Ziel am oberen Ende, sonst der Vorschlag innerhalb des Satz-Bereichs. Sind alle Gewichte fest vorgegeben, entfällt der Gewichtsvorschlag.
+   8. **Sätze anlegen:** zuerst Aufwärmsätze (5.6), dann die Arbeitssätze mit Zielgewicht und Ziel-Wdh. Gibt es Einzelvorgaben je Satz (`setPlans`), gelten diese: ein fest vorgegebenes Gewicht (`fixedWeight`) mit Wdh.-Ziel am oberen Ende, sonst der Vorschlag innerhalb des Satz-Bereichs. Sind alle Gewichte fest vorgegeben, entfällt der Gewichtsvorschlag (der Plan weist darauf hin). „Pro Satz anpassen“ beginnt mit automatischen Gewichten.
 3. Training, Übungen und Sätze werden **in einer Transaktion** geschrieben.
 
 #### Während des Trainings
 
 | Aktion | Verhalten |
 |---|---|
-| Satz abhaken (`completeSet`) | speichert Gewicht, Wdh., optional RIR und den Zeitpunkt. Wurde das Gewicht eines **Arbeitssatzes** geändert, übernehmen alle folgenden offenen Arbeitssätze dieses Gewicht; Aufwärmsätze haben eigene Gewichte und wirken sich auf nichts anderes aus. Eine Korrektur behält den ursprünglichen Zeitpunkt. |
-| Eingabe pro Satz (`saveSetDraft`) | Jede Eingabe (Gewicht, Wdh., RIR) wird sofort beim jeweiligen Satz gemerkt, auch ohne Abhaken. So lassen sich Sätze unterschiedlich einstellen (z. B. Satz 1: 20 kg, Satz 2: 18 kg), ohne dass ein Wechsel zum anderen Satz die Eingabe verwirft. Offene Sätze mit Eingabe zeigen sie blass in der Ergebnis-Spalte. Vorrang beim Öffnen: Ergebnis → eigene Eingabe → Ziel. Die Gewichtsübernahme beim Abhaken ändert nur das Ziel der folgenden Sätze, nie deren eigene Eingabe. Beim Abhaken wird die Eingabe zum Ergebnis; nur antippen und verlassen gilt nicht als Eingabe. |
+| Satz abhaken (`completeSet`) | speichert Gewicht, Wdh., optional RIR und den Zeitpunkt. Wurde das Gewicht eines **Arbeitssatzes** geändert, übernehmen es die folgenden offenen Arbeitssätze, die bisher dasselbe Gewicht hatten – bewusst andere Satzgewichte (100/90/80) bleiben stehen; Aufwärmsätze haben eigene Gewichte und wirken sich auf nichts anderes aus. Eine Korrektur behält den ursprünglichen Zeitpunkt. |
+| Eingabe pro Satz (`saveSetDraft`) | Jede Eingabe (Gewicht, Wdh., RIR) wird sofort beim jeweiligen Satz gemerkt, auch ohne Abhaken. So lassen sich Sätze unterschiedlich einstellen (z. B. Satz 1: 20 kg, Satz 2: 18 kg), ohne dass ein Wechsel zum anderen Satz die Eingabe verwirft. Offene Sätze mit Eingabe zeigen sie blass in der Ergebnis-Spalte. Vorrang beim Öffnen und beim direkten Abhaken (`openSetValues`): eigene Eingabe → bisheriges Ergebnis (wieder geöffneter Satz) → Ziel. Die Gewichtsübernahme beim Abhaken ändert nur das Ziel der folgenden Sätze, nie deren eigene Eingabe. Beim Abhaken wird die Eingabe zum Ergebnis; nur antippen und verlassen gilt nicht als Eingabe. |
 | Gewicht fehlt | Bei Gewichtsübungen ohne bekanntes Gewicht (erstes Mal, kein Vorschlag) lässt sich ein Arbeitssatz erst abhaken, wenn ein Gewicht eingetragen ist – auch eine bewusste 0. So landet kein stilles „0 kg“ im Verlauf, das alle späteren Vorschläge verfälschen würde. |
-| Satz wieder öffnen | Haken entfernen, Satz bearbeitbar |
+| Satz wieder öffnen | Haken entfernen, Satz bearbeitbar; das bisherige Ergebnis bleibt stehen, bis etwas anderes eingetragen wird |
 | Satz / Aufwärmsatz hinzufügen | neuer Satz übernimmt Gewicht und Wdh. des letzten; Aufwärmsatz kommt hinter die vorhandenen Aufwärmsätze, alle offenen werden neu verteilt (5.6) |
-| Vorschlag annehmen / verwerfen | Annehmen setzt Vorschlagsgewicht und Ziel-Wdh. auf alle offenen Arbeitssätze. Verwerfen: gleiches Gewicht wie zuletzt, je Satz eine Wdh. mehr als zuletzt. Offene Aufwärmsätze werden jeweils neu berechnet. |
+| Vorschlag annehmen / verwerfen | Annehmen setzt Vorschlagsgewicht und Ziel-Wdh. auf alle offenen Arbeitssätze; im Plan fest vorgegebene Satzgewichte bleiben in beiden Fällen unverändert. Verwerfen: gleiches Gewicht wie zuletzt, je Satz eine Wdh. mehr als zuletzt. Offene Aufwärmsätze werden jeweils neu berechnet. |
 | Übung hinzufügen | spontan ans Ende; Vorgaben aus dem Plan, in dem die Übung zuletzt vorkam (aktiver Plan zuerst), sonst Standardwerte |
 | Übung tauschen | nur ohne erledigte Sätze; steht die neue Übung schon in einem Plan, gelten deren Vorgaben, sonst bleiben Satzzahl, Wdh.-Bereich, Pause und Aufwärmsätze erhalten |
 | Übung überspringen / entfernen | Überspringen markiert die Übung; Entfernen nur ohne erledigte Sätze |
@@ -272,12 +274,13 @@ In einer Transaktion:
 3. **Rekorde** werden je Übung aktualisiert (siehe 5.8).
 4. Wurde **kein einziger Satz** erledigt, wird das ganze Training gelöscht.
 5. Bewertung (1–5 Sterne), Begründung und Notiz werden gespeichert.
+6. **Beenden vergessen:** Liegt der letzte Satz mehr als eine Stunde zurück, gilt er als Trainingsende (mit Hinweis) – sonst würde die Dauer die Statistik verfälschen.
 
 Danach werden die **Plangewichte fürs nächste Mal** aktualisiert (5.7). Die Abschlussansicht zeigt „Fürs nächste Mal“ – den Vorschlag je Übung, aber nur, wenn dieses Training das jüngste der Übung ist.
 
 #### Nachträgliches Bearbeiten
 
-Erledigte Sätze abgeschlossener Trainings lassen sich korrigieren, löschen oder nachtragen. Danach werden die **Rekorde der Übung vollständig neu aufgebaut** und die Plangewichte neu berechnet. Wird der letzte Satz gelöscht, verschwindet die Übung, ohne Übungen das Training.
+Erledigte Sätze abgeschlossener Trainings lassen sich korrigieren, löschen oder nachtragen. **Datum, Beginn und Dauer** (höchstens 10 Stunden, nicht in der Zukunft) sind über die Datumszeile änderbar (`updateWorkoutTime`); die Zeitpunkte der Sätze wandern mit. Danach werden die **Rekorde der Übung vollständig neu aufgebaut** und die Plangewichte neu berechnet. Wird der letzte Satz gelöscht, verschwindet die Übung, ohne Übungen das Training. Nach dem Löschen eines Satzes, einer Planübung oder eines Körperdaten-Eintrags bietet der Hinweis 5 Sekunden lang **„Rückgängig“** (`toastUndo`).
 
 ---
 
@@ -340,7 +343,8 @@ Die Regel ist für alle Übungen gleich:
 
 - **Jeder geplante Arbeitssatz** muss das Wdh.-Maximum erreicht haben.
 - **Fehlende Sätze zählen als nicht geschafft.** Wer von 3 geplanten Sätzen nur 2 macht, steigert nicht – ein Gewicht wird erst „eingearbeitet“.
-- **Ein abgespeckter Satz** (ein Satz mit weniger als dem maßgeblichen Gewicht) zählt als nicht geschafft.
+- **Ein abgespeckter Satz** (ein Satz mit weniger als dem maßgeblichen Gewicht) zählt als nicht geschafft. Ein Satz mit **mehr** Gewicht zählt mit, wenn auch er das Maximum erreicht.
+- **Einzelvorgaben je Satz:** Jeder Satz wird an seinem eigenen Wdh.-Bereich gemessen; Sätze mit fest vorgegebenem Gewicht zählen nicht mit.
 - Gesteigert werden kann nur, wenn es ein Gewicht zum Steigern gibt: Gewichtsschritt > 0, am Gerät eine höhere Stufe, und bei Körpergewichtsübungen ein Gewicht ≠ 0 (reines Körpergewicht hat nichts zum Steigern). Gewichtsübungen lassen sich auch von 0 kg aus steigern.
 - Auf der höchsten Gerätestufe steigen stattdessen die Wiederholungen weiter, auch über das Maximum hinaus.
 
@@ -352,7 +356,7 @@ Die Regel ist für alle Übungen gleich:
 
 - Freie Gewichte: altes Gewicht + Gewichtsschritt.
 - Gerät: die nächste echte Stufe.
-- **RIR-Turbo:** Wurde in allen bewerteten Sätzen ein RIR eingetragen und lag er überall mindestens 3 über dem Ziel-RIR (bei Ziel 1 also RIR ≥ 4), war es viel zu leicht → **doppelter Schritt** bzw. zwei Gerätestufen.
+- **RIR-Turbo:** Wurde in allen bewerteten Sätzen ein RIR eingetragen und lag er überall bei „3+“ (Ziel-RIR 0 oder 1) bzw. mindestens 3 über einem höheren Ziel-RIR, war es viel zu leicht → **doppelter Schritt** bzw. zwei Gerätestufen.
 
 **Neue Ziel-Wiederholungen** – umgerechnet über das geschätzte 1RM (Epley-Formel):
 
@@ -367,7 +371,7 @@ Das wird **für jeden Satz einzeln** aus dem gleichen Satz vom letzten Mal berec
 > **Beispiel:** Plan 3 × 8–12, Schritt 2,5 kg. Letztes Mal 60 kg × 12 · 12 · 12.
 > e1RM = 60 × (1 + 12/30) = 84 kg → bei 62,5 kg: 30 × (84 / 62,5 − 1) = 10,3 → **62,5 kg × 10 · 10 · 10**.
 >
-> Mit RIR 4 · 4 · 5 eingetragen → doppelter Schritt → **65 kg**, Ziel-Wdh. entsprechend 8 · 8 · 8 (30 × (84/65 − 1) = 8,8).
+> Mit RIR 3+ · 3+ · 3+ eingetragen → doppelter Schritt → **65 kg**, Ziel-Wdh. entsprechend 8 · 8 · 8 (30 × (84/65 − 1) = 8,8).
 
 #### Fall B: Wiederholungen hoch
 
@@ -551,7 +555,7 @@ Grundlage ist `workoutSummaries` (`src/db/stats.ts`), das alle abgeschlossenen T
 | Kennzahl | Berechnung |
 |---|---|
 | **Dauer** | Ende − Start |
-| **Volumen** | Summe (bewegte Last + Eigengewicht des Geräts) × Wdh. über alle erledigten Sätze außer Aufwärmsätzen; Halteübungen zählen nicht |
+| **Volumen** | Summe (bewegte Last + Eigengewicht des Geräts) × Wdh. über alle erledigten Sätze außer Aufwärmsätzen; Halteübungen zählen nicht. Überall dieselbe Funktion (`setVolume`) |
 | **Sätze / Übungen** | erledigte Sätze bzw. Übungen; zusätzlich „x/y“ gegenüber den geplanten Sätzen |
 | **Rekorde** | Übungen mit mindestens einem echten Rekord (nicht die Basis) in diesem Training |
 | **Leistung (Δ)** | je Übung: Ø Leistungswert der Sätze heute ÷ Ø der gleichen Sätze (1., 2., …) im vorherigen Training dieser Übung − 1; nur Sätze, die es beide Male gab; gemittelt über alle Übungen des Trainings. Leistungswert = e1RM, bei Körpergewicht ohne Körpergewichtsdaten Wdh., bei Halteübungen Sekunden. |
@@ -616,6 +620,7 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 - **Pausentimer** (optional): startet nach jedem abgehakten Satz mit der Pause der Übung (Aufwärmsatz: 60 s). ±15 Sekunden, Stopp.
   Gespeichert wird nur der **Endzeitpunkt** (im Zustand und in `localStorage`) – der Timer überlebt so Neuladen und App-Wechsel und läuft immer genau.
   Standardpausen: Grundübungen 150 s, Isolationsübungen 90 s (einstellbar).
+- **Geschätztes Trainingsende** (`src/domain/workoutEta.ts`): ab dem letzten abgehakten Satz gerechnet. Das eigene Tempo ergibt sich aus den Abständen der Sätze und fließt nach und nach ein; lange Unterbrechungen zählen nur begrenzt.
 - **Wake Lock:** Während des Trainings bleibt der Bildschirm an (Screen Wake Lock API). Nach Rückkehr in die App wird die Sperre erneut angefordert.
 
 ---
@@ -634,6 +639,8 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 
 ### 6.2 Gym-Modus (laufendes Training)
 
+- Aufbau im Code: `WorkoutPage` (Ablauf) mit `ExerciseCard`, `SetRow`, `ActiveSetRow`, `SuggestionBar`, `ExerciseMenu`, `CollapsedRow`, `TimePanel`, `RestBar`, `FinishSheet`; Auswertungen in `workoutRow.ts`.
+- Trefferflächen mindestens 44 × 44 px (`tap-44` in `src/index.css` vergrößert sie unsichtbar).
 - Vollbild, Uhrzeit und Trainingsdauer, Bildschirm bleibt an.
 - Übungen als Strang mit Status-Knoten: offen, fertig (grün), mit übersprungenen Sätzen (orange).
 - Kopf jeder Übung: Name, rechts der Trend, darunter Wdh.-Bereich („8–10x“) und Sitzhöhe des Geräts (antippbar → Gerät & Sitzhöhe).
@@ -646,8 +653,8 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 
 ### 6.3 Historie und Trainingsdetails
 
-- Alle abgeschlossenen Trainings mit Datum, Dauer, Volumen, Sätzen (x/y), Rekorden und Leistung.
-- Detailansicht: alle Übungen und Sätze, Bewertung, Notiz; Sätze korrigieren, löschen, nachtragen; Training löschen; **als PDF teilen**.
+- Alle abgeschlossenen Trainings mit Datum, Dauer, Volumen, Sätzen (x/y), Rekorden und Leistung; der aktuelle Monat ist aufgeklappt.
+- Detailansicht: alle Übungen und Sätze, Bewertung, Notiz; Sätze korrigieren, löschen, nachtragen; Datum und Dauer ändern; Training löschen; **als PDF teilen**.
 
 ### 6.4 Pläne
 
@@ -692,7 +699,7 @@ Katalog durchsuchen, Geräte übernehmen oder eigene anlegen, Stufen erfassen (L
 | Training | Einheit kg/lbs, Pausen für Grund- und Isolationsübungen, Pausentimer an/aus, RIR-Eingabe an/aus, Eingabeart (Tastatur/Tasten/beides), Empfehlungen an/aus, Ausdauer-Tab an/aus |
 | Daten & Backup | Backup erstellen, Backup einspielen, automatische Sicherung (Android), Trainings als CSV, Bericht als PDF, Status „dauerhafter Speicher“ |
 | Hilfe | Rundgang durch die App erneut starten (siehe 6.11) |
-| Info | Version, Plattform |
+| Info | Version mit „Was ist neu?“, Plattform |
 
 ### 6.10 Ausdauer (optional)
 
@@ -722,6 +729,10 @@ Beim ersten Start führt ein Rundgang in 10 Schritten durch die App (`src/featur
 - **Nur neue Nutzer:** Beim Update gilt der Rundgang für jeden, der schon Trainings hat, als gesehen (Startablauf 3.3).
 - In den Einstellungen unter **Hilfe → Rundgang durch die App** jederzeit wiederholbar.
 - Während eines laufenden Trainings (Gym-Modus) startet er nicht.
+
+### 6.12 Neu in dieser Version
+
+Nach einem Update erscheint einmal ein Fenster mit den wichtigsten Neuerungen (`src/app/whatsNew.ts`). Neue Nutzer sehen es nicht. Bei jeder Version mit sichtbaren Änderungen einen Eintrag ergänzen; ein Test verlangt dazu einen Abschnitt in `CHANGELOG.md`. Die zuletzt gesehene Version liegt in `localStorage`, nicht in der Datenbank.
 
 ## 7. Teilen, Import, Export und Datensicherung
 
@@ -774,7 +785,9 @@ Format `szanegym.machines`, Datei `.szanegym-geraete`: Name, Marke, Art, Übunge
 Format `szanegym.backup`, Datei `.szanegym-backup` (`src/domain/backup.ts`):
 
 - Enthält **alle Nutzerdaten**: eigene Übungen, Pläne, Tage, Planübungen, Trainings, Sätze, Rekorde, Einstellungen, Körperdaten, Geräte, Ausdauer. Eingebaute Übungen werden nicht gesichert – sie kommen aus der App.
-- **Einspielen ersetzt alle Daten** in einer einzigen Transaktion – schlägt etwas fehl, bleibt alles wie vorher. Danach werden die eingebauten Übungen neu eingespielt.
+- **Einspielen ersetzt alle Daten** in einer einzigen Transaktion – schlägt etwas fehl, bleibt alles wie vorher. Das Einspielen der eingebauten Übungen gehört zur selben Transaktion.
+- **Prüfung vor dem Einspielen:** Pflichtfelder jeder Zeile (Verweise, Zeitpunkte, Zahlen); bei einem Fehler nennt die Meldung die Stelle. Unbekannte Felder bleiben erhalten.
+- **Größengrenzen:** Backup 50 MB, Gerätedatei 1 MB, Plandatei 2 MB; ein Plan-Code darf entpackt höchstens 2 MB groß sein.
 - Auf Android wird **vor dem Einspielen automatisch der aktuelle Stand gesichert**, damit ein Versehen rückgängig zu machen ist.
 
 **Automatische Sicherung (nur Android):** alle 7 Tage (sobald es Trainings gibt) still eine Datei in **Dokumente/SzaneGym**. Dort überlebt sie auch eine Deinstallation. Die letzten 4 automatischen Sicherungen bleiben, ältere werden gelöscht; Sicherungen vor dem Einspielen bleiben unberührt. Fehler werden gespeichert und in den Einstellungen angezeigt.
@@ -813,6 +826,7 @@ Weil die Daten nur auf dem Gerät liegen, erinnert die App aktiv ans Sichern (`s
 ### 8.2 Android-App
 
 - App-ID `de.szanegym.app`, Hintergrundfarbe `#0b0d10`.
+- Name und Code der Version kommen aus `package.json` (0.40.0 → Code 40000).
 - Einzige Berechtigung: Internet (für den Gerätekatalog).
 - Build:
 
@@ -878,7 +892,7 @@ Der Code ist **derselbe wie in der Android-App**. Unterschiede gibt es nur beim 
 
 **3. Update**
 1. Beim Ausrollen (Versions-Tag) veröffentlicht GitHub Actions einen neuen Build mit neuem `sw.js` (neue Prüfsummen).
-2. Startet der Nutzer die App mit Internet, vergleicht der Browser `sw.js`. Ist es neu, lädt der neue Service Worker im Hintergrund alle geänderten Dateien und **wartet** (`registerType: 'prompt'`).
+2. Startet der Nutzer die App mit Internet oder kehrt in sie zurück (höchstens alle 15 Minuten), vergleicht der Browser `sw.js`. Ist es neu, lädt der neue Service Worker im Hintergrund alle geänderten Dateien und **wartet** (`registerType: 'prompt'`).
 3. Die App zeigt „Neue Version verfügbar“. „Neu laden“ aktiviert den neuen Service Worker und lädt die Seite neu; „Später“ lässt die alte Version weiterlaufen.
 4. Beim ersten Start der neuen Version laufen `ensureSeed` (neue eingebaute Übungen) und `syncPlanStartWeights` auf den **vorhandenen** Daten. Darum müssen alle Datenänderungen abwärtskompatibel und nicht-destruktiv sein (siehe 10.).
 
@@ -924,7 +938,11 @@ Code ändern → npm run check → Version in package.json erhöhen
 
 Das iPhone bekommt Änderungen also **nur über einen Versions-Tag** – normale Pushes sind sicher. Schlägt ein Test fehl, wird nichts veröffentlicht. Die Version wird beim Build als `__APP_VERSION__` eingebettet und in den Einstellungen angezeigt.
 
-### 8.5 App-Icon
+### 8.5 Content-Security-Policy
+
+Der fertige Build enthält eine strenge CSP (`scripts/csp.ts`): nur eigene Dateien, keine Inline-Skripte, einzige fremde Adresse ist der Online-Gerätekatalog. zod läuft deshalb ohne `new Function` (`src/lib/zodConfig.ts`). Im Entwicklungsserver ist sie nicht aktiv. Android: Capacitor braucht dafür eine WebView mit `DOCUMENT_START_SCRIPT`; sehr alte WebViews würden die Brücke als Inline-Skript laden, das die CSP blockt.
+
+### 8.6 App-Icon
 
 Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `scripts/appIcon.mjs` erzeugt: SVG-Quelle `public/favicon.svg`, PWA-Größen und Favicon über den Assets-Generator, randlose Icons für iPhone und „maskable“, Android-Launcher-Icons (normal, rund, adaptiv mit Hintergrundfarbe).
 
@@ -944,7 +962,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **32 Testdateien, 244 Tests**.
+- Stand: **39 Testdateien, 308 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 
@@ -957,7 +975,7 @@ Die CI führt Lint und Tests vor jedem Ausrollen aus.
 | **Schema-Versionen nie ändern**, nur neue anhängen (mit `.upgrade` bei Datenmigration) | bestehende Datenbanken auf den Geräten müssen sicher migrieren |
 | **Übungs-Schlüssel (`key`) nie ändern** | geteilte Pläne ordnen Übungen über den Schlüssel zu |
 | **Tages-Symbol-Schlüssel nie umbenennen** | gespeicherte und geteilte Tage verweisen darauf |
-| Eingebaute Übungen geändert → **`SEED_VERSION` erhöhen** | nur dann werden sie beim nächsten Start aktualisiert; eigene Übungen bleiben unberührt |
+| Eingebaute Übungen geändert → **`SEED_VERSION` erhöhen** | nur dann werden sie beim nächsten Start aktualisiert; eigene Übungen bleiben unberührt. Ausnahme: Wurde eine neue Katalog-Übung vorher per Plan-Import als eigene angelegt (gleicher Schlüssel), übernimmt die eingebaute Übung Pläne, Verlauf, Rekorde und Stern (`resolveKeyConflicts`) |
 | **Gewichte intern in kg** | eine Quelle der Wahrheit, Einheit nur in der Anzeige |
 | Fachlogik als **reine Funktionen** in `domain/` | testbar ohne Datenbank und Oberfläche |
 | Plattform-Unterschiede **nur in `platform/`** | der übrige Code bleibt plattformneutral |

@@ -10,6 +10,7 @@ import { getDayExercises, getDays, uniquePlanName } from '@/db/plans'
 import { getSettings, setSetting } from '@/db/settings'
 import { EQUIPMENT, MUSCLES, type Exercise, type Plan, type PlanDay, type PlanExercise } from '@/db/types'
 import { newId } from '@/lib/id'
+import { formatRest } from '@/lib/format'
 import { DEFAULT_WEIGHT_STEP } from '@/lib/labels'
 
 export const PLAN_FORMAT = 'szanegym.plan'
@@ -40,7 +41,6 @@ const sharedPlanExercise = z.object({
   targetRir: z.number().int().min(0).max(10).default(1),
   restSeconds: z.number().int().min(0).max(1800),
   weightStep: z.number().min(0).max(100),
-  progressionTrigger: z.enum(['majority', 'all_sets', 'first_set']).default('majority'),
   // Negativ = Unterstützung bei Körpergewichtsübungen (z. B. unterstützte Klimmzüge)
   weight: z.number().min(-300).max(2000).nullable().default(null),
   warmupSets: z.number().int().min(0).max(10).default(0),
@@ -121,7 +121,6 @@ export async function exportPlan(planId: string, opts: ExportOptions, db: SzaneG
         targetRir: pe.targetRir,
         restSeconds: pe.restSeconds,
         weightStep: pe.weightStep,
-        progressionTrigger: pe.progressionTrigger,
         weight: opts.includeWeights && pe.startWeight != null ? pe.startWeight : null,
         supersetGroup: pe.supersetGroup ?? null,
         notes: pe.notes,
@@ -171,24 +170,34 @@ export function encodePlanCode(file: PlanFile): string {
   return CODE_PREFIX + bytesToBase64Url(gz)
 }
 
+/** Weit mehr, als ein Plan je braucht – schützt vor absichtlich aufgeblähten Codes */
+const MAX_PLAN_BYTES = 2_000_000
+
+function gunzipPlan(bytes: Uint8Array): Uint8Array {
+  // Die letzten 4 Bytes nennen die entpackte Größe; mehr als das legt gunzipSync nicht an
+  const size = bytes.length < 4 ? 0 : new DataView(bytes.buffer, bytes.byteOffset + bytes.length - 4, 4).getUint32(0, true)
+  if (size > MAX_PLAN_BYTES) throw new Error('zu groß')
+  return gunzipSync(bytes)
+}
+
 /** Liest einen Code – auch wenn er in einer längeren WhatsApp-Nachricht steckt oder Umbrüche enthält. */
 export function decodePlanCode(text: string): unknown {
   const idx = text.indexOf(CODE_PREFIX)
   if (idx < 0) throw new ImportError('Kein SzaneGym-Code gefunden.')
   // Der Code kann durch Umbrüche zerteilt sein, und danach kann noch Text stehen („Viel Spaß“):
   // Stücke aus Code-Zeichen nacheinander anhängen, bis sich ein gültiger Plan ergibt (längste passende Fassung).
-  const rest = text.slice(idx + CODE_PREFIX.length)
+  const rest = text.slice(idx + CODE_PREFIX.length, idx + CODE_PREFIX.length + MAX_PLAN_BYTES)
   const pieces: string[] = []
   for (const token of rest.split(/\s+/)) {
     const m = token.match(/^[A-Za-z0-9_-]+/)?.[0]
     if (!m) break
     pieces.push(m)
-    if (m.length < token.length) break
+    if (m.length < token.length || pieces.length >= 1000) break
   }
   if (pieces.length === 0) throw new ImportError('Der Code ist leer oder unvollständig.')
   for (let n = pieces.length; n >= 1; n--) {
     try {
-      return JSON.parse(strFromU8(gunzipSync(base64UrlToBytes(pieces.slice(0, n).join('')))))
+      return JSON.parse(strFromU8(gunzipPlan(base64UrlToBytes(pieces.slice(0, n).join('')))))
     } catch {
       /* kürzer versuchen */
     }
@@ -200,14 +209,13 @@ export function decodePlanCode(text: string): unknown {
 
 export function planToReadableText(file: PlanFile): string {
   const names = new Map(file.exercises.map((e) => [e.key, e.name]))
-  const fmtRest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
   const lines: string[] = [`🏋️ ${file.plan.name}`]
   if (file.author) lines.push(`von ${file.author}`)
   for (const day of file.plan.days) {
     lines.push('', `*${day.name}*`)
     day.exercises.forEach((e, i) => {
       const weight = e.weight != null ? ` · ${formatKg(e.weight)} kg` : ''
-      lines.push(`${i + 1}. ${names.get(e.exerciseKey) ?? e.exerciseKey} – ${e.sets} × ${e.repMin}–${e.repMax}${weight} · ${fmtRest(e.restSeconds)} Pause`)
+      lines.push(`${i + 1}. ${names.get(e.exerciseKey) ?? e.exerciseKey} – ${e.sets} × ${e.repMin}–${e.repMax}${weight} · ${formatRest(e.restSeconds)} Pause`)
     })
   }
   lines.push('', 'Ziel: 0–2 Wdh. vor Muskelversagen', '— erstellt mit SzaneGym')
@@ -371,7 +379,6 @@ export async function importPlan(file: PlanFile, mode: ImportMode = 'copy', db: 
         restSeconds: e.restSeconds,
         startWeight: e.weight ?? undefined,
         weightStep: e.weightStep,
-        progressionTrigger: e.progressionTrigger,
         notes: e.notes,
         ...(e.warmupSets ? { warmupSets: e.warmupSets } : {}),
         ...(e.setPlans?.length ? { setPlans: e.setPlans.slice(0, e.sets) } : {}),

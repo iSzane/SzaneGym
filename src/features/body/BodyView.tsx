@@ -4,10 +4,11 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Sheet } from '@/components/ui/Sheet'
-import { toast } from '@/components/ui/Toast'
-import { bmi, bodyEntries, dayStart, deleteBodyEntry, saveBodyEntry } from '@/db/body'
+import { toast, toastUndo } from '@/components/ui/Toast'
+import { bmi, bodyEntries, dayStart, deleteBodyEntry, restoreBodyEntry, saveBodyEntry } from '@/db/body'
 import { useSettings } from '@/db/settings'
 import type { BodyEntry } from '@/db/types'
+import { isoDay } from '@/lib/date'
 import { displayToKg, formatNumber, kgToDisplay } from '@/lib/format'
 
 type Metric = 'weight' | 'bodyFat' | 'waist' | 'muscleMass'
@@ -109,7 +110,7 @@ export function BodyView() {
             {entries.map((e) => (
               <li key={e.id}>
                 <button onClick={() => setEditing({ date: e.date })} className="flex w-full items-center gap-3 rounded-[14px] bg-surface px-3 py-2.5 text-left active:bg-surface-2">
-                  <span className="w-[86px] shrink-0 text-[13px] font-semibold">
+                  <span className="min-w-[86px] shrink-0 whitespace-nowrap text-[13px] font-semibold">
                     {new Date(e.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' })}
                   </span>
                   <span className="w-[68px] shrink-0 text-right text-sm font-extrabold">{e.weight != null ? mass(e.weight) : '–'}</span>
@@ -235,8 +236,8 @@ function EntrySheet({
             type="button"
             onClick={async () => {
               await deleteBodyEntry(entry.id)
-              toast('Eintrag gelöscht')
               onClose()
+              toastUndo('Eintrag gelöscht', () => restoreBodyEntry(entry))
             }}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-warn/12 font-semibold text-warn"
           >
@@ -248,14 +249,10 @@ function EntrySheet({
   )
 }
 
-/** Lokales Datum als „JJJJ-MM-TT“ für <input type="date"> */
-function isoDay(at: number): string {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 function MetricChart({ points, label, fmt }: { points: { at: number; v: number }[]; label: string; fmt: (v: number) => string }) {
   const W = 330
+  // Beschriftung steht links neben der Linie, nicht darunter
+  const LEFT = 48
   const H = 100
   const vals = points.map((p) => p.v)
   const min = Math.min(...vals)
@@ -263,21 +260,21 @@ function MetricChart({ points, label, fmt }: { points: { at: number; v: number }
   const span = max - min || 1
   const t0 = points[0]!.at
   const tSpan = points[points.length - 1]!.at - t0 || 1
-  const xy = points.map((p) => [((p.at - t0) / tSpan) * (W - 8) + 4, H - 18 - ((p.v - min) / span) * (H - 30)] as const)
+  const xy = points.map((p) => [((p.at - t0) / tSpan) * (W - LEFT - 6) + LEFT, H - 18 - ((p.v - min) / span) * (H - 30)] as const)
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
   const last = xy[xy.length - 1]!
   const date = (at: number) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-[100px] w-full" role="img" aria-label={`${label} von ${fmt(points[0]!.v)} auf ${fmt(points[points.length - 1]!.v)}`}>
-      <path d={`M0 12H${W}M0 47H${W}M0 82H${W}`} stroke="#1d2128" strokeWidth="1" />
-      <text x="2" y="10" fontSize="9" fill="#8b93a1">{fmt(max)}</text>
-      <text x="2" y="80" fontSize="9" fill="#8b93a1">{fmt(min)}</text>
+      <path d={`M${LEFT} 12H${W}M${LEFT} 47H${W}M${LEFT} 82H${W}`} stroke="#1d2128" strokeWidth="1" />
+      <text x="0" y="15" fontSize="9" fill="#8b93a1">{fmt(max)}</text>
+      <text x="0" y="85" fontSize="9" fill="#8b93a1">{fmt(min)}</text>
       <path d={line} fill="none" stroke="#4ade80" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {xy.map(([x, y], i) => (
         <circle key={i} cx={x} cy={y} r="2" fill="#4ade80" />
       ))}
       <circle cx={last[0]} cy={last[1]} r="4" fill="#4ade80" />
-      <text x="4" y={H - 2} fontSize="9" fill="#8b93a1">{date(points[0]!.at)}</text>
+      <text x={LEFT} y={H - 2} fontSize="9" fill="#8b93a1">{date(points[0]!.at)}</text>
       <text x={W - 4} y={H - 2} fontSize="9" fill="#8b93a1" textAnchor="end">{date(points[points.length - 1]!.at)}</text>
     </svg>
   )

@@ -1,5 +1,6 @@
 // Geräte-Stufen teilen: kleine Datei mit Name und Gewichtsstufen – keine Trainingsdaten, keine Sitzhöhe.
 import { z } from 'zod'
+import { isoDay } from '@/lib/date'
 import { normalizeWeights } from './machines'
 
 export const MACHINES_FORMAT = 'szanegym.machines'
@@ -44,4 +45,4 @@ export function parseMachinesFile(text: string): MachinesFile {
   return { ...r.data, machines: r.data.machines.map((m) => ({ ...m, weights: normalizeWeights(m.weights) })) }
 }
 
-export const machineFileName = (at = new Date()) => `szanegym-geraete-${at.toISOString().slice(0, 10)}${MACHINES_FILE_EXTENSION}`
+export const machineFileName = (at = new Date()) => `szanegym-geraete-${isoDay(at)}${MACHINES_FILE_EXTENSION}`

@@ -20,7 +20,6 @@ export async function defaultPlanExercise(
     targetRir: 1,
     restSeconds: exercise.category === 'compound' ? s.restCompoundSeconds : s.restIsolationSeconds,
     weightStep: exercise.defaultWeightStep,
-    progressionTrigger: 'all_sets',
     notes: '',
   }
 }
@@ -263,6 +262,7 @@ export async function swapPlanExercise(id: string, exercise: Exercise, db: Szane
           weightStep: base.weightStep,
           notes: '',
           startWeight: undefined,
+          startWeightSetAt: undefined,
           machineId: undefined,
           setPlans: old.setPlans?.map(({ repMin, repMax }) => ({ repMin, repMax })),
         }
@@ -273,14 +273,27 @@ export async function swapPlanExercise(id: string, exercise: Exercise, db: Szane
   })
 }
 
-export async function removePlanExercise(id: string, db: SzaneGymDB = defaultDb): Promise<void> {
-  await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+export async function removePlanExercise(id: string, db: SzaneGymDB = defaultDb): Promise<PlanExercise | undefined> {
+  return db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
     const pe = await db.planExercises.get(id)
-    if (!pe) return
+    if (!pe) return undefined
     await db.planExercises.delete(id)
     await reindex(db.planExercises, await getDayExercises(pe.planDayId, db))
     const day = await db.planDays.get(pe.planDayId)
     if (day) await touchPlan(day.planId, db)
+    return pe
+  })
+}
+
+/** „Rückgängig“ nach removePlanExercise: gleiche Übung mit allen Einstellungen wieder an ihre alte Stelle */
+export async function restorePlanExercise(pe: PlanExercise, db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.plans, db.planDays, db.planExercises], async () => {
+    const day = await db.planDays.get(pe.planDayId)
+    if (!day) throw new Error('Den Trainingstag gibt es nicht mehr.')
+    const list = await getDayExercises(pe.planDayId, db)
+    await db.planExercises.put(pe)
+    await reindex(db.planExercises, [...list.slice(0, pe.orderIndex), pe, ...list.slice(pe.orderIndex)])
+    await touchPlan(day.planId, db)
   })
 }
 

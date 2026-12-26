@@ -7,7 +7,6 @@ const p = (over: Partial<ProgressionParams> = {}): ProgressionParams => ({
   repMax: 12,
   targetRir: 1,
   weightStep: 2.5,
-  trigger: 'majority',
   ...over,
 })
 const sets = (w: number, ...reps: number[]) => reps.map((r) => ({ weight: w, reps: r }))
@@ -18,10 +17,6 @@ describe('Auslöser: alle geplanten Sätze am Maximum', () => {
     expect(triggerMet([12, 12, 11], p())).toBe(false)
     expect(triggerMet([10, 10], p({ sets: 2, repMax: 10 }))).toBe(true)
     expect(triggerMet([10, 8], p({ sets: 2, repMax: 10 }))).toBe(false)
-  })
-  it('alte Einstellungen „Mehrheit“/„Erster“ machen es nicht leichter', () => {
-    expect(triggerMet([12, 12, 9], p({ trigger: 'majority' }))).toBe(false)
-    expect(triggerMet([12, 8, 6], p({ trigger: 'first_set' }))).toBe(false)
   })
   it('fehlende Sätze zählen als nicht geschafft', () => {
     expect(triggerMet([12], p())).toBe(false)
@@ -57,8 +52,8 @@ describe('Vorschlag', () => {
     expect(suggestNext(sets(100, 10, 10), [], p({ sets: 2, repMin: 6, repMax: 10 })).weight).toBe(102.5)
   })
 
-  it('sehr leichte Sätze (RIR 4) → doppelter Schritt', () => {
-    const last = sets(80, 12, 12, 12).map((x) => ({ ...x, rir: 4 }))
+  it('sehr leichte Sätze (RIR „3+“) → doppelter Schritt', () => {
+    const last = sets(80, 12, 12, 12).map((x) => ({ ...x, rir: 3 }))
     expect(suggestNext(last, [], p()).weight).toBe(85)
   })
 
@@ -136,9 +131,11 @@ describe('Vorschlag', () => {
 })
 
 describe('RIR und Ziel-RIR', () => {
-  it('Doppelschritt nur, wenn ALLE Sätze RIR haben und ≥ Ziel-RIR + 3 liegen', () => {
+  it('Doppelschritt nur, wenn ALLE Sätze sehr viel Reserve haben („3+“, bei höherem Ziel-RIR 3 mehr)', () => {
     const withRir = (...r: (number | undefined)[]) => r.map((rir) => ({ weight: 80, reps: 12, rir }))
-    expect(suggestNext(withRir(4, 4, 4), [], p({ targetRir: 1 })).weight).toBe(85)
+    expect(suggestNext(withRir(3, 3, 3), [], p({ targetRir: 1 })).weight).toBe(85)
+    expect(suggestNext(withRir(3, 3, 3), [], p({ targetRir: 0 })).weight).toBe(85)
+    expect(suggestNext(withRir(3, 3, 3), [], p({ targetRir: 2 })).weight).toBe(82.5)
     expect(suggestNext(withRir(4, undefined, undefined), [], p({ targetRir: 1 })).weight).toBe(82.5)
     expect(suggestNext(withRir(4, 4, 2), [], p({ targetRir: 1 })).weight).toBe(82.5)
     // Ziel-RIR 2 → erst ab RIR 5 doppelt
@@ -175,5 +172,28 @@ describe('Gewichtsübungen fallen nie auf 0 kg', () => {
   })
   it('reines Körpergewicht bleibt bei Wiederholungen', () => {
     expect(suggestNext(sets(0, 12, 12, 12), [], p({ loadOffset: 80 })).type).toBe('reps_up')
+  })
+})
+
+describe('Sätze mit unterschiedlichem Gewicht', () => {
+  it('ein schwererer Satz am Maximum verhindert die Steigerung nicht', () => {
+    const s = suggestNext([...sets(50, 12, 12), ...sets(55, 12)], [], p())
+    expect(s.type).toBe('weight_up')
+    expect(s.weight).toBe(52.5)
+  })
+  it('ein schwererer Satz unter dem Maximum schon', () => {
+    expect(suggestNext([...sets(50, 12, 12), ...sets(55, 9)], [], p()).type).toBe('reps_up')
+  })
+  it('ein im Plan festgelegtes leichteres Gewicht zählt nicht als abgespeckt', () => {
+    const setPlans = [{ repMin: 8, repMax: 12 }, { repMin: 8, repMax: 12 }, { repMin: 12, repMax: 15, weight: 40 }]
+    const last = [...sets(52.5, 12, 12), ...sets(40, 13)]
+    expect(suggestNext(last, [], p({ repMax: 15, setPlans })).weight).toBe(55)
+    expect(suggestNext(last, [], p({ repMax: 15 })).type).toBe('reps_up')
+  })
+  it('jeder Satz wird an seinem eigenen Wdh.-Bereich gemessen', () => {
+    const setPlans = [{ repMin: 6, repMax: 8 }, { repMin: 10, repMax: 15 }]
+    const q = p({ sets: 2, repMin: 6, repMax: 15, setPlans })
+    expect(suggestNext(sets(60, 8, 15), [], q).type).toBe('weight_up')
+    expect(suggestNext(sets(60, 8, 12), [], q).targetReps).toEqual([8, 13])
   })
 })

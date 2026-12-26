@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// Version kommt aus package.json: 0.40.1 → Name „0.40.1“, Code 40001 (steigt mit jeder Version, Android braucht das)
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def appVersionCode = appVersion.tokenize('.').collect { it.toInteger() }.inject(0) { sum, part -> sum * 1000 + part }
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -13,8 +17,8 @@ android {
     defaultConfig {
         applicationId "de.szanegym.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

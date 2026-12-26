@@ -14,12 +14,14 @@ interface MonthGroup {
   items: WorkoutSummary[]
 }
 
+const monthKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`
+
 /** Trainings nach Monat gruppiert – neueste zuerst (summaries sind schon so sortiert) */
 export function groupByMonth(summaries: WorkoutSummary[]): MonthGroup[] {
   const groups: MonthGroup[] = []
   for (const s of summaries) {
     const d = new Date(s.workout.startedAt)
-    const key = `${d.getFullYear()}-${d.getMonth()}`
+    const key = monthKey(d)
     let g = groups[groups.length - 1]
     if (!g || g.key !== key) {
       g = { key, label: d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }).toUpperCase(), items: [] }
@@ -33,7 +35,7 @@ export function groupByMonth(summaries: WorkoutSummary[]): MonthGroup[] {
 /** Historie: alle abgeschlossenen Einheiten, nach Monaten auf- und zuklappbar. Antippen öffnet die Einheit. */
 export function HistoryPage() {
   const summaries = useLiveQuery(() => workoutSummaries(), [])
-  // Standard: alle Monate zugeklappt – danach gilt, was der Nutzer ein-/ausgeklappt hat
+  // Standard: nur der aktuelle Monat ist offen – danach gilt, was der Nutzer ein-/ausgeklappt hat
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
 
   if (!summaries) return <PageHeader title="Historie" />
@@ -50,7 +52,7 @@ export function HistoryPage() {
         )}
 
         {months.map((m) => {
-          const open = toggled[m.key] ?? false
+          const open = toggled[m.key] ?? m.key === monthKey(new Date())
           return (
             <section key={m.key} aria-label={m.label} className="overflow-hidden rounded-2xl bg-surface">
               <h2>

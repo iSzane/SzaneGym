@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { overallStats, type WorkoutSummary } from './stats'
 import { SzaneGymDB } from './db'
-import { bmi, bodyEntries, dayStart, saveBodyEntry, weightChange } from './body'
+import { bmi, bodyEntries, dayStart, saveBodyEntry } from './body'
 import { newId } from '@/lib/id'
 
 const at = (y: number, m: number, d: number, h = 18) => new Date(y, m - 1, d, h).getTime()
@@ -61,11 +61,9 @@ describe('Körperdaten', () => {
     let list = await bodyEntries(db)
     expect(list).toHaveLength(2)
     expect(list[0]).toMatchObject({ date: dayStart(at(2026, 12, 1)), weight: 81.5, bodyFat: 15 })
-    expect(weightChange(list, 30)).toBe(-2.5)
     await saveBodyEntry(at(2026, 11, 1), {}, db)
     list = await bodyEntries(db)
     expect(list).toHaveLength(1)
-    expect(weightChange(list, 30)).toBeNull()
   })
 
   it('Muskelmasse wird gespeichert; ein Eintrag nur mit Muskelmasse bleibt bestehen', async () => {
@@ -78,15 +76,6 @@ describe('Körperdaten', () => {
     expect(list[1]).toMatchObject({ muscleMass: 38.4 })
     await saveBodyEntry(at(2026, 12, 2), {}, db)
     expect(await bodyEntries(db)).toHaveLength(1)
-  })
-
-  it('Gewichtsvergleich zählt Kalendertage (auch über die Zeitumstellung)', () => {
-    // 29.03.2026: Sommerzeit beginnt – die Woche davor hat nur 167 Stunden
-    const list = [
-      { id: 'b', date: dayStart(at(2026, 4, 1)), weight: 80, createdAt: 0 },
-      { id: 'a', date: dayStart(at(2026, 3, 25)), weight: 81, createdAt: 0 },
-    ]
-    expect(weightChange(list, 7)).toBe(-1)
   })
 
   it('BMI', () => {
