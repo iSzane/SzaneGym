@@ -112,8 +112,8 @@ describe('Unterstützungs-Maschine (Dip/Klimmzug)', () => {
     expect(suggestNext([{ weight: -5, reps: 10 }, { weight: -5, reps: 10 }], [], p)).toMatchObject({ type: 'weight_up', weight: 0 })
     const below = [{ weight: -26, reps: 4 }, { weight: -26, reps: 4 }]
     expect(suggestNext(below, below, p)).toMatchObject({ type: 'weight_down', weight: -33 })
-    // Altes Gewicht ohne Gerät (−20) wird auf die nächste Stufe gesetzt
-    expect(suggestNext([{ weight: -20, reps: 8 }, { weight: -20, reps: 8 }], [], p)).toMatchObject({ type: 'reps_up', weight: -19 })
+    // Zwischengewicht bleibt beim Halten stehen; nur ein Startgewicht springt auf eine Stufe
+    expect(suggestNext([{ weight: -20, reps: 8 }, { weight: -20, reps: 8 }], [], p)).toMatchObject({ type: 'reps_up', weight: -20 })
     expect(suggestNext([], [], { ...p, startWeight: -20 })).toMatchObject({ type: 'first', weight: -19 })
   })
 })

@@ -129,7 +129,9 @@ describe('Übung im Plan tauschen', () => {
     await train(db, dayId, [[60, 9], [60, 9], [60, 9]], 3)
     const pe = (await db.planExercises.get(peId))!
     const old = (await db.exercises.get(pe.exerciseId))!
-    // Von Hand gesetztes Gewicht einer anderen Übung, danach zurückgetauscht
+    // Andere Übung mit eigenem Handgewicht, danach zurückgetauscht
+    const other = (await db.exercises.filter((e) => e.id !== old.id && e.equipment === 'dumbbell').first())!
+    await swapPlanExercise(peId, other, db)
     await updatePlanExercise(peId, { startWeight: 30, startWeightSetAt: Date.now() }, db)
     await swapPlanExercise(peId, old, db)
     await syncPlanStartWeights([old.id], db)

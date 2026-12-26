@@ -26,6 +26,8 @@ describe('Plan-Editor mit Gerät (Oberfläche)', () => {
     const sheet = await screen.findByRole('dialog')
     await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Gerät' }), machine.id)
     await waitFor(async () => expect((await db.planExercises.get(pe.id))?.machineId).toBe(machine.id))
+    // Erst weiter, wenn auch der Dialog das Gerät kennt
+    await waitFor(() => expect(within(sheet).getByRole('combobox', { name: 'Gerät' })).toHaveValue(machine.id))
 
     await user.click(within(sheet).getByRole('button', { name: 'Festlegen' }))
     const field = () => within(sheet).getByRole('textbox', { name: 'Gewicht' }) as HTMLInputElement

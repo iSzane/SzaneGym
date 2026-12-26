@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.40.1, 26.12.2026 |
+| **Stand** | Version 0.41.0, 26.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -309,12 +309,20 @@ Die Progression steckt in `src/domain/progression.ts` (Funktion `suggestNext`) u
 | `repStep` | Schrittweite der Wdh. (Halteübungen: 5 Sekunden) |
 | `loadOffset` | Körpergewicht bei Körpergewichtsübungen |
 | `weightSteps` | echte Gewichtsstufen eines Geräts |
+| `lastPlannedSets` | geplante Sätze des letzten Trainings, falls es an einem anderen Trainingstag war |
+
+**Welche Trainings zählen** (`progressionBasis`): alle Trainings der Übung, **egal an welchem Trainingstag**, die zum heutigen Eintrag passen:
+
+- **Gleiches Gerät.** Trainings ohne Geräteangabe gehören zum nächstjüngeren Training mit Gerät. An einem neuen Gerät beginnt die Übung mit einem geschätzten Gewicht; wechselt man zurück, ist das alte wieder da.
+- **Überschneidender Wdh.-Bereich** (nur Gewichtsübungen). 6–8 und 8–12 teilen sich ein Gewicht, 5–6 und 12–15 nicht. Im neuen Bereich wird das erste Gewicht über das geschätzte 1RM umgerechnet und abgerundet.
+
+Sätze von einem anderen Trainingstag werden am Wdh.-Bereich **dieses** Tages gemessen (Momentaufnahme `repMin`/`repMax`), Sätze vom selben Tag an der heutigen Vorgabe.
 
 #### Schritt 1: Maßgebliches Gewicht bestimmen
 
-Das maßgebliche Gewicht ist das **häufigste Gewicht** der Arbeitssätze des letzten Trainings; bei Gleichstand das höhere. Bewertet werden nur die Sätze mit genau diesem Gewicht.
+„Geschafft ist geschafft“: Maßgeblich ist das **höchste Gewicht**, mit dem mindestens ein Satz des letzten Trainings das Wdh.-Minimum erreicht hat. Hat das kein Satz geschafft, gilt das häufigste Gewicht (bei Gleichstand das höhere). Bewertet werden nur die Sätze mit genau diesem Gewicht.
 
-> Beispiel: 60 · 60 · 57,5 kg → maßgeblich sind 60 kg.
+> Beispiel: 48 × 10 · 48 × 9 · 50 × 8 bei 8–12 → maßgeblich sind 50 kg.
 
 #### Schritt 2: Entscheidungsbaum
 
@@ -325,12 +333,14 @@ Noch nie trainiert?
 Alle geplanten Sätze haben repMax erreicht
 UND kein Satz wurde mit weniger Gewicht gemacht
 UND es gibt ein höheres Gewicht?
+UND (letztes Training an einem Tag mit anderem Bereich) reicht es damit auch heute für repMin?
  └─ ja  → GEWICHT HOCH (weight_up)
 
 Alle Sätze mindestens repMin?
  └─ ja  → WIEDERHOLUNGEN HOCH (reps_up)
 
-Lag schon das vorletzte Training mit DIESEM Gewicht unter repMin
+Hat KEIN Satz repMin erreicht
+UND lag schon das vorletzte Training mit DIESEM Gewicht unter repMin
 UND gibt es ein leichteres Gewicht?
  └─ ja  → GEWICHT RUNTER (weight_down)
 
@@ -375,13 +385,16 @@ Das wird **für jeden Satz einzeln** aus dem gleichen Satz vom letzten Mal berec
 
 #### Fall B: Wiederholungen hoch
 
-Alle Sätze liegen im Bereich, aber noch nicht alle am Maximum. Das Gewicht bleibt (am Gerät auf die nächste echte Stufe gerundet), das Ziel steigt **je Satz**:
+Alle Sätze liegen im Bereich, aber noch nicht alle am Maximum. Das Gewicht bleibt genau so, wie es bewegt wurde, das Ziel steigt **je Satz**:
 
 ```
 Ziel = letzte Wdh. dieses Satzes + Bonus
 Bonus = RIR des Satzes, mindestens 1, höchstens 3   (ohne RIR: +1)
 Obergrenze = repMax   (ohne steigerbares Gewicht: keine Obergrenze)
+nie weniger als die letzten Wdh. dieses Satzes: 12 · 8 · 6 bei 6–8 → 12 · 8 · 7
 ```
+
+Wurde ein Satz mit einem **anderen** Gewicht gemacht, sagen seine Wdh. nichts über das Arbeitsgewicht aus: Dann gelten die Wdh. des nächstgelegenen Satzes mit Arbeitsgewicht, ohne Bonus (54 × 12 · 61 × 10 · 61 × 8 → 61 kg × 10 · 11 · 9).
 
 > **Beispiel:** 60 kg × 12 · 11 · 10 (ohne RIR) → **12 · 12 · 11**.
 > Mit RIR 2 · 2 · 1 bei 10 · 10 · 9 → **12 · 12 · 10**.
@@ -392,13 +405,13 @@ Obergrenze = repMax   (ohne steigerbares Gewicht: keine Obergrenze)
 
 #### Fall C: Halten
 
-Mindestens ein Satz lag unter dem Minimum – das passiert zum ersten Mal. Gewicht bleibt, Ziel je Satz = max(repMin, letzte Wdh.).
+Mindestens ein Satz lag unter dem Minimum, aber die Bedingung für „runter“ ist nicht erfüllt. Gewicht bleibt, Ziel je Satz = max(repMin, letzte Wdh.).
 
 > **Beispiel:** 60 kg × 9 · 7 · 6 bei 8–12 → **60 kg × 9 · 8 · 8**.
 
 #### Fall D: Gewicht runter
 
-Lag man **zwei Trainings in Folge mit diesem Gewicht** unter dem Minimum, ist das Gewicht zu hoch:
+Hat zuletzt **kein Satz** das Minimum erreicht und lag schon das Training davor mit diesem Gewicht darunter, ist das Gewicht zu hoch:
 
 - Freie Gewichte: **rund 5 % weniger, mindestens ein Schritt**, immer in ganzen Schritten vom bisherigen Gewicht.
   Anzahl Schritte = max(1, aufrunden(5 % vom Gewicht / Schritt)).
@@ -450,7 +463,7 @@ Maschinen im Studio haben feste Gewichte: Steckgewichte mit ungleichen Abstände
 
 #### Auswirkungen
 
-- Progression: Steigern = nächste Stufe; RIR-Turbo = zwei Stufen; Halten rundet auf eine echte Stufe (z. B. wenn ein Gerät erst nachträglich zugeordnet wurde); Senken siehe 5.2 D.
+- Progression: Steigern = nächste Stufe; RIR-Turbo = zwei Stufen; Halten ändert das Gewicht nicht, auch wenn es keine Stufe ist; ein Startgewicht springt auf eine echte Stufe; Senken siehe 5.2 D.
 - Ein Gerät ohne höhere Stufe → keine Gewichtssteigerung, sondern Wiederholungen.
 - **Eigengewicht** (Schlitten, Stange) ist eine reine Info beim Gerät und wird **nirgends mitgerechnet**: Im Training sieht und ändert man nur Scheiben und Blöcke.
 - **Sitzhöhe** und Notizen je Gerät werden im Training angezeigt.
@@ -524,6 +537,8 @@ Je Planübung lassen sich Aufwärmsätze einstellen; sie werden beim Start autom
 Im Plan steht bei jeder Übung immer das **Gewicht fürs nächste Training** – es wächst mit (50 → 52,5 → … → 80 kg).
 
 **Automatisch** (`syncPlanStartWeights`): Nach jedem Beenden, Bearbeiten oder Löschen eines Trainings und bei jedem App-Start wird für die betroffenen Planübungen der Vorschlag berechnet und als `startWeight` gespeichert. Ausgenommen sind Halteübungen und Übungen ohne Historie. Bei Körpergewicht ohne Zusatz steht 0.
+
+**An allen Trainingstagen gleich** (`updatePlanExercise`): Gewicht, Gewichtsschritt und Gerät gehören zur Übung. Eine Änderung an einem Tag gilt sofort für alle Planübungen mit derselben Übung; das Gewicht nur bei gleichem Gerät und überschneidendem Wdh.-Bereich. Sätze, Wdh.-Bereich, Pause, Aufwärmsätze, Notiz und feste Satzgewichte bleiben je Tag. Altbestand gleicht `alignSharedValues` beim App-Start an: Es ergänzt fehlende Geräte und übernimmt das neueste Handgewicht.
 
 **Von Hand** (`applyManualWeight`): Stellt man das Gewicht im Plan selbst ein, wird der Zeitpunkt (`startWeightSetAt`) gespeichert.
 
@@ -644,7 +659,7 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 - Vollbild, Uhrzeit und Trainingsdauer, Bildschirm bleibt an.
 - Übungen als Strang mit Status-Knoten: offen, fertig (grün), mit übersprungenen Sätzen (orange).
 - Kopf jeder Übung: Name, rechts der Trend, darunter Wdh.-Bereich („8–10x“) und Sitzhöhe des Geräts (antippbar → Gerät & Sitzhöhe).
-- Je Übung: Vorschlagsleiste mit „Warum?“, Annehmen/Verwerfen, Gerätinfo (Stufen, Sitzhöhe), letzte Trainings, Notiz vom letzten Mal, Trend.
+- Je Übung: Vorschlagsleiste mit „Warum?“, Annehmen/Verwerfen, Gerätinfo (Stufen, Sitzhöhe), letzte Trainings (alle Tage, darüber das letzte Mal an diesem Trainingstag), Notiz vom letzten Mal, Trend.
 - Satzeingabe per Tastatur, +/−-Tasten oder beidem; bei Geräten springen +/− zwischen echten Stufen; bei Körpergewicht wechselt Antippen das Vorzeichen (Zusatz ↔ Unterstützung).
 - Optional RIR je Satz.
 - Sätze/Aufwärmsätze hinzufügen, Übungen hinzufügen, tauschen, überspringen, entfernen, umsortieren.
@@ -662,7 +677,7 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 - **Vorlagen:** „OK / UK“ (Standard), „OK / UK – Fokus Brust & Schulter (V-Form)“, „Oberkörper / Unterkörper“, „Ganzkörper A / B“, „Push / Pull / Beine“.
 - **Trainingstage:** anlegen, umbenennen, sortieren, in andere Pläne kopieren, löschen; eigenes **Kürzel**, **Kürzel-Farbe** und **Symbol**.
 - **Tages-Symbole:** Katalog mit Körper-Symbolen im Linienstil (Bizeps, Brust, Rücken, Schultern, Bauch, Beine, Bein, Po, Waden, Oberkörper, Ganzkörper) und Symbolen für Stil und Ziel (Kraft, Pump, Ausdauer, Erholung …). Schlüssel sind dauerhaft; unbekannte Schlüssel aus neueren Versionen werden ignoriert.
-- **Übungen je Tag:** Sätze, Wdh.-Bereich, Ziel-RIR, Pause, Gewicht (wächst mit), Gewichtsschritt, Aufwärmsätze, **Sätze einzeln einstellen** (eigener Wdh.-Bereich/festes Gewicht je Satz), Gerät, Notiz, Supersatz-Gruppe; Übung im Plan tauschen (behält Platz und Vorgaben, setzt gerätebezogene Werte zurück).
+- **Übungen je Tag:** Sätze, Wdh.-Bereich, Ziel-RIR, Pause, Gewicht (wächst mit), Gewichtsschritt, Gerät (diese drei gelten für alle Tage mit der Übung), Aufwärmsätze, **Sätze einzeln einstellen** (eigener Wdh.-Bereich/festes Gewicht je Satz), Notiz, Supersatz-Gruppe; Übung im Plan tauschen (behält Platz und Vorgaben, setzt gerätebezogene Werte zurück).
 - **Muskelabdeckung** des Plans bzw. Tages (siehe 5.10).
 - **Teilen** (siehe 7).
 
@@ -962,7 +977,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **39 Testdateien, 306 Tests**.
+- Stand: **40 Testdateien, 318 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 

@@ -8,6 +8,7 @@ import { db } from '@/db/db'
 import { toastUndo } from '@/components/ui/Toast'
 import { removePlanExercise, restorePlanExercise, updatePlanExercise } from '@/db/plans'
 import { useSettings } from '@/db/settings'
+import { syncPlanStartWeights } from '@/db/workouts'
 import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
 import { loadSteps, nearestStep, stackMove } from '@/domain/machines'
@@ -24,7 +25,10 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
     if (!pe) return null
     const day = await db.planDays.get(pe.planDayId)
     const machines = await db.machines.orderBy('name').toArray()
-    return { pe, planId: day?.planId ?? '', exercise: await db.exercises.get(pe.exerciseId), machines }
+    // Weitere Tage desselben Plans mit dieser Übung
+    const siblings = (await db.planExercises.where('exerciseId').equals(pe.exerciseId).toArray()).filter((x) => x.planDayId !== pe.planDayId)
+    const otherDays = (await db.planDays.bulkGet([...new Set(siblings.map((x) => x.planDayId))])).filter((d) => d && d.planId === day?.planId).map((d) => d!.name)
+    return { pe, otherDays, planId: day?.planId ?? '', exercise: await db.exercises.get(pe.exerciseId), machines }
   }, [planExerciseId])
 
   const open = !!planExerciseId && !!data
@@ -66,6 +70,12 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
       >
         <ArrowLeftRight className="size-4" /> Übung tauschen
       </button>
+
+      {data.otherDays.length > 0 && !time && (
+        <p className="mb-3 text-xs text-muted">
+          {isBodyweight ? 'Zusatzgewicht und Gewichtsschritt' : 'Gewicht, Gewichtsschritt und Gerät'} gelten für diese Übung auch an: {data.otherDays.join(', ')}. Sätze, Wdh., Pause und Aufwärmsätze stellst du je Tag ein.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         {!perSet && (
@@ -207,7 +217,11 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
         <Section title="Gerät (Gewichtsstufen)">
           <select
             value={pe.machineId ?? ''}
-            onChange={(e) => set({ machineId: e.target.value || undefined })}
+            onChange={async (e) => {
+              await updatePlanExercise(pe.id, { machineId: e.target.value || undefined })
+              // Jedes Gerät hat sein eigenes Gewicht
+              await syncPlanStartWeights([pe.exerciseId])
+            }}
             aria-label="Gerät"
             className="h-11 w-full rounded-xl bg-surface-2 px-3 text-base outline-none"
           >

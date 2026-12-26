@@ -16,6 +16,27 @@ export function sessionDelta(s: ExerciseSession, prev: ExerciseSession, kind: Lo
   return res?.pct ?? null
 }
 
+/** Was bei dieser Übung zuletzt an genau diesem Trainingstag gemacht wurde (z. B. „OK A“) */
+export function LastOnDay({ exerciseId, workoutId, unit }: { exerciseId: string; workoutId: string; unit: 'kg' | 'lbs' }) {
+  const data = useLiveQuery(async () => {
+    const workout = await db.workouts.get(workoutId)
+    if (!workout?.planDayId) return null
+    const kind = loadKind(await db.exercises.get(exerciseId))
+    const [last] = await exerciseHistory(exerciseId, db, { before: workout.startedAt, limit: 1, planDayId: workout.planDayId })
+    return { name: workout.name, kind, last }
+  }, [exerciseId, workoutId])
+  if (!data) return null
+  const { name, kind, last } = data
+  return (
+    <div className="mb-1 border-b border-border/60 pb-1.5" role="group" aria-label={`Zuletzt an ${name}`}>
+      <div className="pt-1 text-[10px] font-bold tracking-wider text-muted">
+        ZULETZT AN „{name}“{last ? ` · ${relativeDay(last.workout.startedAt)}` : ''}
+      </div>
+      <div className="mt-0.5 text-[13px] font-semibold tabular-nums">{last ? formatLastSets(last.sets, unit, kind) : <span className="font-normal text-muted">Hier noch nicht gemacht.</span>}</div>
+    </div>
+  )
+}
+
 /**
  * Die letzten Trainings einer Übung im Vergleich: Datum, Sätze und Veränderung zur jeweils vorherigen Einheit.
  * Laufende Trainings sind nicht enthalten (exerciseHistory nimmt nur abgeschlossene).

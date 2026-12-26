@@ -15,7 +15,7 @@ export function SuggestionBar({ we, name, kind, unit, trainedBefore }: { we: Wor
     ? null
     : !trainedBefore
       ? we.estimatedStart
-        ? 'Startgewicht geschätzt – taste dich heran'
+        ? 'Gewicht geschätzt – taste dich heran'
         : kind === 'weight'
           ? 'Erstes Mal – taste dich ans Arbeitsgewicht heran'
           : 'Erstes Mal – schau, was geht'

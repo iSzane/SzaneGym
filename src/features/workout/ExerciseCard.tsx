@@ -12,7 +12,7 @@ import { ActiveSetRow, type SetValues } from './ActiveSetRow'
 import { ExerciseMenu } from './ExerciseMenu'
 import { formatDelta } from './formatStats'
 import { MachineInfoSheet } from './MachineInfoSheet'
-import { RecentSessions } from './RecentSessions'
+import { LastOnDay, RecentSessions } from './RecentSessions'
 import { useRestTimer } from './restTimer'
 import { SET_GRID, SetRow } from './SetRow'
 import { SuggestionBar } from './SuggestionBar'
@@ -180,12 +180,13 @@ export function ExerciseCard({
 
       {historyOpen && (
         <div className="rounded-xl bg-surface-2 px-3 py-1.5">
-          <div className="pt-1 text-[10px] font-bold tracking-wider text-muted">LETZTE TRAININGS</div>
+          <LastOnDay exerciseId={we.exerciseId} workoutId={we.workoutId} unit={unit} />
+          <div className="pt-1 text-[10px] font-bold tracking-wider text-muted">LETZTE TRAININGS (ALLE TAGE)</div>
           <RecentSessions exerciseId={we.exerciseId} unit={unit} />
         </div>
       )}
 
-      <SuggestionBar we={we} name={exercise?.name ?? 'Übung'} kind={kind} unit={unit} trainedBefore={last.length > 0} />
+      <SuggestionBar we={we} name={exercise?.name ?? 'Übung'} kind={kind} unit={unit} trainedBefore={last.length > 0 && (we.suggestionType != null || !we.estimatedStart)} />
 
       <div className={`${SET_GRID} pr-11 pl-1 text-[10px] font-bold tracking-wider text-muted`}>
         <span>#</span>

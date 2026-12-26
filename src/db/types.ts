@@ -71,6 +71,10 @@ export interface PlanDay {
   orderIndex: number
 }
 
+/**
+ * Übung an einem Trainingstag. Sätze, Wdh.-Bereich, Pause und Aufwärmsätze gelten nur für diesen Tag.
+ * Gewicht, Gewichtsschritt und Gerät gehören zur Übung: updatePlanExercise überträgt sie auf alle Tage.
+ */
 export interface PlanExercise {
   id: string
   planDayId: string
@@ -84,7 +88,7 @@ export interface PlanExercise {
   restSeconds: number
   /**
    * Gewicht fürs nächste Training in kg (bei Körpergewicht Zusatz + bzw. Unterstützung −).
-   * Wächst nach jedem Training mit; von Hand geändert gilt es fürs nächste Training (siehe startWeightSetAt).
+   * Wächst nach jedem Training der Übung mit, egal an welchem Trainingstag; von Hand geändert gilt es fürs nächste Training (siehe startWeightSetAt).
    */
   startWeight?: number
   /** Zeitpunkt, an dem das Gewicht von Hand eingestellt wurde – neuer als das letzte Training = gilt fürs nächste */
@@ -180,6 +184,8 @@ export interface SuggestionReason {
   veryEasy?: boolean
   /** Kein Gewicht zum Steigern (reines Körpergewicht bzw. Schritt 0) */
   noWeightStep?: boolean
+  /** Das letzte Training war an einem Trainingstag mit anderem Wdh.-Bereich (repMin/repMax sind dessen Bereich) */
+  otherRange?: boolean
   /** Die Steigerung folgt den Gewichtsstufen eines Geräts */
   machine?: boolean
 }

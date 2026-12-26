@@ -3,6 +3,12 @@
  * Quelle ist der Abschnitt „Neu“ im CHANGELOG.md. Reine Fehlerbehebungen (0.40.1) bekommen keinen Eintrag.
  */
 export const WHATS_NEW: Record<string, string[]> = {
+  '0.41.0': [
+    'Geschafft ist geschafft: Das höchste Gewicht, mit dem du die Mindest-Wdh. schaffst, ist deine neue Basis, an jedem Trainingstag.',
+    'Gewicht, Gewichtsschritt und Gerät stellst du einmal ein, sie gelten an allen Tagen mit der Übung.',
+    'Der Verlauf im Training zeigt auch, was du zuletzt an diesem Trainingstag gemacht hast.',
+    'Wechselst du das Gerät, führt die App dort ein eigenes Gewicht.',
+  ],
   '0.40.0': [
     'Vertippt beim Löschen? Sätze, Planübungen und Körperdaten holst du 5 Sekunden lang mit „Rückgängig“ zurück.',
     'Datum, Beginn und Dauer eines Trainings lassen sich nachträglich ändern: Training in der Historie öffnen und das Datum antippen.',

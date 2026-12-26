@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { Sheet } from '@/components/ui/Sheet'
 import { db } from '@/db/db'
-import { assignMachine, deleteMachine, updateMachine } from '@/db/machines'
+import { deleteMachine, updateMachine } from '@/db/machines'
+import { assignMachineAndSync } from '@/db/workouts'
 import { effectiveWeights, generateStack, parseAddOns, parseWeights } from '@/domain/machines'
 import { formatNumber } from '@/lib/format'
 
@@ -195,7 +196,7 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
                     {a.plan} · {a.day}
                   </span>
                 </span>
-                <button onClick={() => void assignMachine(a.pe!.id, undefined)} aria-label={`${a.name} lösen`} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted active:bg-border">
+                <button onClick={() => void assignMachineAndSync(a.pe!.id, undefined)} aria-label={`${a.name} lösen`} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted active:bg-border">
                   <X className="size-4" />
                 </button>
               </li>
@@ -238,7 +239,7 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
               <button
                 disabled={!pick.pe || target?.pe?.machineId === machine.id}
                 onClick={async () => {
-                  await assignMachine(pick.pe, machine.id)
+                  await assignMachineAndSync(pick.pe, machine.id)
                   setPick({ ...pick, pe: '' })
                 }}
                 className="h-10 shrink-0 rounded-xl bg-accent px-4 text-[13px] font-semibold text-bg disabled:opacity-40"

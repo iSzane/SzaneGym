@@ -4,6 +4,25 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 [Semantic Versioning](https://semver.org/lang/de/). Ältere Versionen (bis 0.39.0) stehen in den Commit-Texten.
 „Neu“ ist die Quelle für das Fenster „Neu in dieser Version“ (`src/app/whatsNew.ts`).
 
+## [0.41.0] – 2026-12-26
+
+### Neu
+- Gewicht, Gewichtsschritt und Gerät gehören zur Übung: Eine Änderung gilt an allen Trainingstagen. Sätze, Wdh., Pause und
+  Aufwärmsätze bleiben je Tag.
+- Verlauf im Training zeigt zusätzlich, was zuletzt an diesem Trainingstag gemacht wurde.
+- Jedes Gerät führt sein eigenes Gewicht.
+
+### Geändert
+- Arbeitsgewicht ist das höchste Gewicht, mit dem ein Satz das Wdh.-Minimum erreicht hat (vorher: das häufigste).
+- Geschafftes Gewicht wird nicht mehr auf eine Gerätestufe gerundet.
+- Wer das Wdh.-Maximum in einem Satz schon übertroffen hat, behält diesen Wert als Ziel.
+- Weniger Gewicht gibt es erst, wenn kein Satz mehr das Minimum erreicht.
+- Getrennte Wdh.-Bereiche (z. B. 5–6 und 12–15) haben getrennte Gewichte.
+
+### Behoben
+- Sätze eines anderen Trainingstags wurden am heutigen Wdh.-Bereich gemessen.
+- Wdh.-Ziele stammten teils von Sätzen mit einem anderen Gewicht.
+
 ## [0.40.1] – 2026-12-26
 
 ### Geändert

@@ -3,23 +3,46 @@ import { db as defaultDb } from './db'
 import type { Exercise, Plan, PlanDay, PlanExercise } from './types'
 import { getSettings, setSetting } from './settings'
 import { newId } from '@/lib/id'
+import { rangesOverlap } from '@/domain/progression'
 
-/** Standardwerte für eine neu hinzugefügte Übung – KONZEPT.md Kap. 2 */
+/**
+ * Planübung, deren Vorgaben für eine Übung gelten: zuerst aus dem aktiven Plan, sonst aus dem zuletzt
+ * geänderten Plan; archivierte und verwaiste Pläne zählen nicht.
+ */
+export async function knownPlanExercise(exerciseId: string, db: SzaneGymDB = defaultDb): Promise<PlanExercise | undefined> {
+  const pes = await db.planExercises.where('exerciseId').equals(exerciseId).toArray()
+  if (pes.length === 0) return undefined
+  const days = new Map((await db.planDays.bulkGet([...new Set(pes.map((pe) => pe.planDayId))])).filter((d) => !!d).map((d) => [d!.id, d!]))
+  const plans = new Map((await db.plans.bulkGet([...new Set([...days.values()].map((d) => d.planId))])).filter((p) => !!p && !p.archivedAt).map((p) => [p!.id, p!]))
+  const { activePlanId } = await getSettings(db)
+  const rank = (pe: PlanExercise) => {
+    const plan = plans.get(days.get(pe.planDayId)?.planId ?? '')
+    if (!plan) return -Infinity
+    return plan.id === activePlanId ? Infinity : plan.updatedAt
+  }
+  const best = pes.reduce((a, b) => (rank(b) > rank(a) ? b : a))
+  return rank(best) === -Infinity ? undefined : best
+}
+
+/** Standardwerte für eine neu hinzugefügte Übung. Steht sie schon in einem Plan, kommen Gewicht, Schritt und Gerät von dort. */
 export async function defaultPlanExercise(
   exercise: Exercise,
   db: SzaneGymDB = defaultDb,
 ): Promise<Omit<PlanExercise, 'id' | 'planDayId' | 'orderIndex'>> {
   const s = await getSettings(db)
   const time = exercise.type === 'time'
+  const known = await knownPlanExercise(exercise.id, db)
+  const range = time ? { repMin: 30, repMax: 60 } : { repMin: 6, repMax: 12 }
   return {
     exerciseId: exercise.id,
     sets: 3,
     // Halteübungen in Sekunden
-    repMin: time ? 30 : 6,
-    repMax: time ? 60 : 12,
+    ...range,
     targetRir: 1,
     restSeconds: exercise.category === 'compound' ? s.restCompoundSeconds : s.restIsolationSeconds,
-    weightStep: exercise.defaultWeightStep,
+    weightStep: known?.weightStep ?? exercise.defaultWeightStep,
+    ...(known?.machineId ? { machineId: known.machineId } : {}),
+    ...(known?.startWeight != null && rangesOverlap(known, range) ? { startWeight: known.startWeight, startWeightSetAt: known.startWeightSetAt } : {}),
     notes: '',
   }
 }
@@ -228,6 +251,10 @@ export async function addExerciseToDay(
   return pe
 }
 
+/**
+ * Planübung ändern. Gewichtsschritt, Gerät und Gewicht gehören zur Übung, nicht zum Trainingstag, und gelten deshalb sofort
+ * für alle Tage mit dieser Übung (das Gewicht nur bei gleichem Gerät und überschneidendem Wdh.-Bereich).
+ */
 export async function updatePlanExercise(
   id: string,
   changes: Partial<Omit<PlanExercise, 'id' | 'planDayId'>>,
@@ -235,9 +262,54 @@ export async function updatePlanExercise(
 ): Promise<void> {
   const pe = await db.planExercises.get(id)
   if (!pe) return
-  await db.planExercises.update(id, changes)
+  await db.transaction('rw', db.planExercises, async () => {
+    await db.planExercises.update(id, changes)
+    const next = { ...pe, ...changes }
+    const shared: Partial<PlanExercise> = {}
+    if ('weightStep' in changes) shared.weightStep = next.weightStep
+    if ('machineId' in changes) shared.machineId = next.machineId
+    // Anderes Gerät: Ein von Hand gesetztes Gewicht galt fürs alte
+    if (pe.machineId && next.machineId && next.machineId !== pe.machineId && !('startWeight' in changes)) {
+      shared.startWeightSetAt = undefined
+      await db.planExercises.update(id, { startWeightSetAt: undefined })
+    }
+    const weight: Partial<PlanExercise> = 'startWeight' in changes ? { startWeight: next.startWeight, startWeightSetAt: next.startWeightSetAt } : {}
+    if (Object.keys({ ...shared, ...weight }).length === 0) return
+    for (const other of await db.planExercises.where('exerciseId').equals(pe.exerciseId).toArray()) {
+      if (other.id === id) continue
+      const machineId = 'machineId' in shared ? shared.machineId : other.machineId
+      await db.planExercises.update(other.id, { ...shared, ...(machineId === next.machineId && rangesOverlap(other, next) ? weight : {}) })
+    }
+  })
   const day = await db.planDays.get(pe.planDayId)
   if (day) await touchPlan(day.planId, db)
+}
+
+/**
+ * Altbestand angleichen (vor 0.41.0 galten Gerät und Handgewicht nur je Trainingstag): Fehlt an einem Tag das Gerät, kommt es
+ * von den anderen Tagen, sofern dort nur eines steht. Ein von Hand gesetztes Gewicht gilt überall, das neueste gewinnt.
+ */
+export async function alignSharedValues(db: SzaneGymDB = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.planExercises, db.machines], async () => {
+    const groups = new Map<string, PlanExercise[]>()
+    for (const pe of await db.planExercises.toArray()) groups.set(pe.exerciseId, [...(groups.get(pe.exerciseId) ?? []), pe])
+    const machines = new Set(await db.machines.toCollection().primaryKeys())
+    for (const pes of groups.values()) {
+      if (pes.length < 2) continue
+      const used = [...new Set(pes.map((pe) => pe.machineId).filter((id) => id && machines.has(id)))]
+      for (const pe of pes) {
+        if (used.length === 1 && !pe.machineId) {
+          pe.machineId = used[0]
+          await db.planExercises.update(pe.id, { machineId: pe.machineId })
+        }
+      }
+      const byHand = pes.filter((pe) => pe.startWeight != null && pe.startWeightSetAt).sort((a, b) => b.startWeightSetAt! - a.startWeightSetAt!)
+      for (const pe of pes) {
+        const newest = byHand.find((x) => x.machineId === pe.machineId && rangesOverlap(x, pe))
+        if (newest && newest.startWeightSetAt! > (pe.startWeightSetAt ?? 0)) await db.planExercises.update(pe.id, { startWeight: newest.startWeight, startWeightSetAt: newest.startWeightSetAt })
+      }
+    }
+  })
 }
 
 /**
@@ -261,9 +333,9 @@ export async function swapPlanExercise(id: string, exercise: Exercise, db: Szane
           exerciseId: exercise.id,
           weightStep: base.weightStep,
           notes: '',
-          startWeight: undefined,
-          startWeightSetAt: undefined,
-          machineId: undefined,
+          startWeight: rangesOverlap(old, base) ? base.startWeight : undefined,
+          startWeightSetAt: rangesOverlap(old, base) ? base.startWeightSetAt : undefined,
+          machineId: base.machineId,
           setPlans: old.setPlans?.map(({ repMin, repMax }) => ({ repMin, repMax })),
         }
     await db.planExercises.put(next)

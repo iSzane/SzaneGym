@@ -3,6 +3,7 @@ import { normalizeWeights } from '@/domain/machines'
 import type { MachinesFile } from '@/domain/machineShare'
 import { newId } from '@/lib/id'
 import { db as defaultDb, type SzaneGymDB } from './db'
+import { updatePlanExercise } from './plans'
 import bundled from './seed/machines.json'
 import type { Machine } from './types'
 
@@ -114,13 +115,9 @@ export async function deleteMachine(id: string, db: SzaneGymDB = defaultDb): Pro
   })
 }
 
-/** Planübung diesem Gerät zuweisen (ersetzt ein anderes Gerät dieser Übung) bzw. mit undefined lösen */
+/** Übung diesem Gerät zuweisen (ersetzt ein anderes) bzw. mit undefined lösen – gilt für alle Trainingstage mit der Übung */
 export async function assignMachine(planExerciseId: string, machineId: string | undefined, db: SzaneGymDB = defaultDb): Promise<void> {
-  const pe = await db.planExercises.get(planExerciseId)
-  if (!pe) return
-  await db.planExercises.update(planExerciseId, { machineId })
-  const day = await db.planDays.get(pe.planDayId)
-  if (day) await db.plans.update(day.planId, { updatedAt: Date.now() })
+  await updatePlanExercise(planExerciseId, { machineId }, db)
 }
 
 export interface MachineImportResult {

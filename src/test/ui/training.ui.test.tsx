@@ -238,6 +238,29 @@ describe('Training (Oberfläche)', () => {
     expect(router.state.location.pathname).toBe('/workout')
   })
 
+  it('Verlauf zeigt extra, was zuletzt an diesem Trainingstag war – auch wenn ein anderer Tag jünger ist', async () => {
+    const { activePlanId } = await getSettings(db)
+    const [day, other] = await getDays(activePlanId!, db)
+    const [pe] = await getDayExercises(day!.id, db)
+    const past = async (id: string, d: { id: string; name: string }, weight: number, daysAgo: number) => {
+      const at = Date.now() - daysAgo * 86_400_000
+      await db.workouts.add({ id, planDayId: d.id, name: d.name, startedAt: at, endedAt: at + 3_600_000 } as never)
+      await db.workoutExercises.add({ id: `${id}-we`, workoutId: id, exerciseId: pe!.exerciseId, orderIndex: 0, repMin: pe!.repMin, repMax: pe!.repMax } as never)
+      await db.workoutSets.add({ id: `${id}-s`, workoutExerciseId: `${id}-we`, orderIndex: 0, setType: 'working', actualWeight: weight, actualReps: pe!.repMin, completedAt: at + 1000 } as never)
+    }
+    await past('alt', day!, 48, 5)
+    await past('neu', other!, 50, 1)
+    const { startWorkout } = await import('@/db/workouts')
+    await startWorkout(day!.id, db)
+    const { user } = renderApp('/workout')
+    await user.click(await screen.findByRole('button', { name: 'Letzte Trainings dieser Übung' }))
+    const box = await screen.findByRole('group', { name: `Zuletzt an ${day!.name}` })
+    expect(box).toHaveTextContent(/48/)
+    expect(box).not.toHaveTextContent(/50/)
+    // Das Ziel kommt aus dem jüngsten Training der Übung
+    expect((await db.workoutExercises.filter((we) => we.workoutId !== 'alt' && we.workoutId !== 'neu' && we.exerciseId === pe!.exerciseId).first())!.previousWeight).toBe(50)
+  })
+
   it('Abhaken lädt den Verlauf früherer Trainings nicht noch einmal', async () => {
     const { user } = await startTraining()
     const [we] = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
