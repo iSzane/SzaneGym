@@ -58,7 +58,7 @@ export function WorkoutPage() {
     setOpenIds(openList.includes(id) ? openList.filter((x) => x !== id) : [...openList, id])
   }
   const volume = rows
-    .flatMap((r) => r.sets.filter((s) => s.completedAt && s.setType !== 'warmup').map((s) => setVolume(r.kind, s.actualWeight, s.actualReps ?? 0, bodyweight, r.we.baseWeight)))
+    .flatMap((r) => r.sets.filter((s) => s.completedAt && s.setType !== 'warmup').map((s) => setVolume(r.kind, s.actualWeight, s.actualReps ?? 0, bodyweight)))
     .reduce((a, v) => a + v, 0)
   // Übersprungene Übungen sind nicht „offen“ – sie erscheinen nur als „x übersprungen“
   const openSets = rows.reduce((a, r) => a + (r.we.skipped ? 0 : r.sets.filter((s) => !s.completedAt).length), 0)

@@ -28,16 +28,16 @@ export function effectiveLoad(kind: LoadKind, weight: number | undefined, bodywe
 }
 
 /**
- * Bewegtes Volumen eines Satzes in kg: (Last + Eigengewicht des Geräts) × Wdh. Halteübungen bewegen nichts.
+ * Bewegtes Volumen eines Satzes in kg: Last × Wdh. Das Eigengewicht des Geräts zählt nirgends mit. Halteübungen bewegen nichts.
  * Einzige Stelle für diese Rechnung – Übung, Training und Gesamtstatistik zeigen so dieselben Zahlen.
  */
-export function setVolume(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined, baseWeight = 0): number {
-  return kind === 'time' ? 0 : (effectiveLoad(kind, weight, bodyweight) + baseWeight) * reps
+export function setVolume(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
+  return kind === 'time' ? 0 : effectiveLoad(kind, weight, bodyweight) * reps
 }
 
 /** Wert eines Satzes für Vergleiche: das Volumen – bei Halteübungen die Sekunden */
-export function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined, baseWeight = 0): number {
-  return kind === 'time' ? reps : setVolume(kind, weight, reps, bodyweight, baseWeight)
+export function setAmount(kind: LoadKind, weight: number | undefined, reps: number, bodyweight: number | undefined): number {
+  return kind === 'time' ? reps : setVolume(kind, weight, reps, bodyweight)
 }
 
 /** Woran Leistung gemessen wird: geschätztes 1RM, bei Körpergewicht ohne Gewichtseintrag die Wdh., bei Halteübungen die Sekunden */
@@ -133,11 +133,10 @@ function pickWeights(wanted: number[], options: number[]): number[] {
 }
 
 /**
- * Aufwärmsätze zum Arbeitsgewicht. `base` = Eigengewicht des Geräts (Schlitten/Stange): die Prozente beziehen sich auf
- * die tatsächlich bewegte Last, eingetragen wird weiter nur das aufgelegte Gewicht.
+ * Aufwärmsätze zum Arbeitsgewicht. Die Prozente beziehen sich auf das eingetragene Gewicht, ohne Eigengewicht des Geräts.
  * Körpergewicht: keine Zusatzlast, eine Unterstützung bleibt erhalten.
  */
-export function warmupTargets(count: number, workingWeight: number | undefined, kind: LoadKind, step: number, stack?: number[], base = 0): { weight?: number; reps: number }[] {
+export function warmupTargets(count: number, workingWeight: number | undefined, kind: LoadKind, step: number, stack?: number[]): { weight?: number; reps: number }[] {
   if (count <= 0 || kind === 'time') return []
   const scheme = warmupScheme(count)
   if (kind === 'bodyweight') {
@@ -152,12 +151,12 @@ export function warmupTargets(count: number, workingWeight: number | undefined, 
     : Array.from({ length: Math.ceil(workingWeight / s) }, (_, i) => Math.round((i + 1) * s * 100) / 100).filter((w) => w < workingWeight)
   // Nichts Leichteres einstellbar → mit dem Arbeitsgewicht aufwärmen
   if (options.length === 0) return scheme.map(({ reps }) => ({ weight: workingWeight, reps }))
-  const weights = pickWeights(scheme.map(({ pct }) => (workingWeight + base) * pct - base), options)
+  const weights = pickWeights(scheme.map(({ pct }) => workingWeight * pct), options)
   return scheme.map(({ reps }, i) => ({ weight: weights[i], reps }))
 }
 
-/** Anteil eines Aufwärmgewichts am Arbeitsgewicht in % (bewegte Last inkl. Eigengewicht des Geräts) */
-export function warmupPercent(weight: number | undefined, workingWeight: number | undefined, kind: LoadKind, base = 0): number | undefined {
+/** Anteil eines Aufwärmgewichts am Arbeitsgewicht in % (eingetragene Gewichte) */
+export function warmupPercent(weight: number | undefined, workingWeight: number | undefined, kind: LoadKind): number | undefined {
   if (kind !== 'weight' || weight == null || workingWeight == null || workingWeight <= 0) return undefined
-  return Math.round(((weight + base) / (workingWeight + base)) * 100)
+  return Math.round((weight / workingWeight) * 100)
 }

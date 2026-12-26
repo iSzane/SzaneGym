@@ -100,7 +100,7 @@ export function MachineSheet({ machineId, onClose }: { machineId: string | null;
             aria-label="Eigengewicht des Geräts in kg"
             className={fieldCls}
           />
-          <span className="mt-1 block text-[11px] text-muted">Trägst du weiter nur die aufgelegten Gewichte ein – das Eigengewicht kommt im Volumen automatisch dazu.</span>
+          <span className="mt-1 block text-[11px] text-muted">Nur zur Info. Im Training zählt allein das Gewicht, das du auflegst oder steckst.</span>
         </label>
         <label>
           <span className={head}>Notiz</span>

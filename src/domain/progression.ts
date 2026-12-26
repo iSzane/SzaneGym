@@ -6,8 +6,6 @@ export interface PerformedSet {
   weight: number
   reps: number
   rir?: number
-  /** Eigengewicht des Geräts (Schlitten/Stange) bei diesem Satz – nur fürs Volumen */
-  baseWeight?: number
 }
 
 export interface ProgressionParams {

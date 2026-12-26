@@ -35,7 +35,7 @@ export async function exerciseHistory(
   for (const we of relevant) {
     const sets = (await db.workoutSets.where('workoutExerciseId').equals(we.id).sortBy('orderIndex'))
       .filter((s) => s.completedAt && s.setType === 'working' && s.actualReps != null)
-      .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir, ...(we.baseWeight ? { baseWeight: we.baseWeight } : {}) }))
+      .map((s) => ({ weight: s.actualWeight ?? 0, reps: s.actualReps!, rir: s.rir }))
     if (!sets.length) continue
     // Kommt die Übung in einem Training mehrfach vor, ist das trotzdem EIN Training (Sätze in Reihenfolge der Übungen)
     const same = result.find((r) => r.workout.id === we.workoutId)
@@ -208,7 +208,6 @@ async function buildWorkoutExercise(
   const estimate = await withEstimatedStart(next.suggestion, exercise, spec, before, weightSteps, db)
   const suggestion = estimate ?? next.suggestion
   const estimatedStart = estimate ? true : undefined
-  const baseWeight = (spec.machineId ? (await db.machines.get(spec.machineId))?.baseWeight : undefined) || undefined
   const weId = newId()
   const we: WorkoutExercise = {
     id: weId,
@@ -231,11 +230,10 @@ async function buildWorkoutExercise(
     weightStep: spec.weightStep,
     weightSteps,
     machineId: spec.machineId,
-    baseWeight,
   }
   // Maßgeblich ist das Gewicht des ersten Arbeitssatzes – auch wenn es je Satz fest vorgegeben ist
   const firstWeight = spec.setPlans?.[0]?.weight ?? suggestion.weight
-  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, firstWeight, ctx.kind, spec.weightStep, weightSteps, baseWeight).map((t, j) => ({
+  const warmups: WorkoutSet[] = warmupTargets(spec.warmupSets ?? 0, firstWeight, ctx.kind, spec.weightStep, weightSteps).map((t, j) => ({
     id: newId(),
     workoutExerciseId: weId,
     orderIndex: j,
@@ -496,7 +494,7 @@ async function refreshWarmups(weId: string, db: SzaneGymDB, workingWeight?: numb
   const we = await db.workoutExercises.get(weId)
   const kind = loadKind(we ? await db.exercises.get(we.exerciseId) : undefined)
   const weight = workingWeight ?? sets.find((s) => s.setType === 'working')?.targetWeight
-  const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps, we?.baseWeight)
+  const targets = warmupTargets(warmups.length, weight, kind, we?.weightStep ?? 2.5, we?.weightSteps)
   await Promise.all(
     warmups.map((s, i) => (s.completedAt ? undefined : db.workoutSets.update(s.id, { targetWeight: targets[i]?.weight, targetReps: targets[i]?.reps ?? s.targetReps }))),
   )

@@ -114,7 +114,7 @@ export interface Machine {
   weights: number[]
   /** Zusatzgewichte am Stapel (Stifte, z. B. 2,5 + 2,5): ergeben Zwischenstufen zwischen den Platten */
   addOns?: number[]
-  /** Eigengewicht des Geräts (Schlitten, Stange) in kg – zählt zum bewegten Volumen, steht aber nicht in den Gewichtsstufen */
+  /** Eigengewicht des Geräts (Schlitten, Stange) in kg – nur zur Info beim Gerät, wird nirgends mitgerechnet */
   baseWeight?: number
   /** Gewichtsstufen aus dem Katalog sind geprüft (am Gerät abgelesen); fällt weg, sobald du sie änderst */
   certified?: boolean
@@ -219,8 +219,6 @@ export interface WorkoutExercise {
   weightSteps?: number[]
   /** Gerät der Planübung zum Trainingszeitpunkt */
   machineId?: string
-  /** Eigengewicht des Geräts zum Trainingszeitpunkt (Momentaufnahme) – kommt zum Volumen dazu */
-  baseWeight?: number
 }
 
 export type SetType = 'warmup' | 'working' | 'drop'

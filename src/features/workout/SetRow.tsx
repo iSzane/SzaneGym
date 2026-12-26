@@ -18,7 +18,6 @@ export function SetRow({
   unit,
   prev,
   workingTarget,
-  baseWeight,
   isActive,
   skipped,
   isPr,
@@ -34,7 +33,6 @@ export function SetRow({
   prev: PerformedSet | undefined
   /** Zielgewicht des ersten Arbeitssatzes – Bezug für die Prozent der Aufwärmsätze */
   workingTarget: number | undefined
-  baseWeight: number | undefined
   isActive: boolean
   /** Rest der angefangenen Übung übersprungen */
   skipped: boolean
@@ -46,7 +44,7 @@ export function SetRow({
   const done = !!s.completedAt
   const text = (weight: number | undefined, reps: number | undefined) => (kind === 'time' ? formatAmount(kind, reps) : `${formatLoad(kind, weight, unit)} × ${reps ?? '–'}`)
   // Aufwärmsatz: Anteil am Arbeitsgewicht statt „letztes Mal“
-  const pct = warm ? warmupPercent(s.targetWeight, workingTarget, kind, baseWeight) : undefined
+  const pct = warm ? warmupPercent(s.targetWeight, workingTarget, kind) : undefined
   const tones = setTones(kind, { weight: s.actualWeight, reps: s.actualReps }, warm ? undefined : prev, warm ? undefined : s.targetReps)
   const draft = done ? undefined : openSetValues(s)
 

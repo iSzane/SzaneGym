@@ -55,14 +55,12 @@ export function WorkoutDetailPage() {
         const r = await p
         // Bewegtes Volumen der Übung (Arbeitssätze): Last × Wdh., wie in der Trainingssumme
         const work = r.sets.filter((x) => x.setType !== 'warmup')
-        const base = r.we.baseWeight
-        const volume = work.reduce((a, x) => a + setVolume(r.kind, x.actualWeight, x.actualReps ?? 0, bw, base), 0)
+        const volume = work.reduce((a, x) => a + setVolume(r.kind, x.actualWeight, x.actualReps ?? 0, bw), 0)
         // Letztes Training dieser Übung zum Vergleich (Satz für Satz, dazu das Gesamtvolumen)
         const [last] = await exerciseHistory(r.we.exerciseId, db, { before: summary.workout.startedAt, limit: 1 })
         const lastBw = last ? bodyweightAt(body, last.workout.startedAt) : undefined
-        // Eigengewicht des Geräts erst später erfasst: fürs Vergleichen auch beim letzten Mal ansetzen, sonst sähe es nach Zuwachs aus
-        const prev = last ? { date: last.workout.startedAt, sets: last.sets, amounts: last.sets.map((x) => setAmount(r.kind, x.weight, x.reps, lastBw, x.baseWeight ?? base)) } : null
-        return { ...r, volume, amounts: work.map((x) => setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw, base)), prev }
+        const prev = last ? { date: last.workout.startedAt, sets: last.sets, amounts: last.sets.map((x) => setAmount(r.kind, x.weight, x.reps, lastBw)) } : null
+        return { ...r, volume, amounts: work.map((x) => setAmount(r.kind, x.actualWeight, x.actualReps ?? 0, bw)), prev }
       }),
     )
     return { summary, rows, records, next: await nextSuggestions(workoutId) }

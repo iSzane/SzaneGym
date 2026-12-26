@@ -217,7 +217,7 @@ describe('Zertifizierte Geräte und Eigengewicht', () => {
     expect((await db.machines.get(m.id))?.certified).toBeFalsy()
   })
 
-  it('Eigengewicht des Geräts zählt zum Volumen, nicht zu den Gewichtsstufen', async () => {
+  it('Eigengewicht des Geräts zählt weder bei Aufwärmsätzen noch beim Volumen mit', async () => {
     const db = await freshDb()
     const plan = await createPlan('P', db)
     const day = await addDay(plan.id, 'T', db)
@@ -225,15 +225,16 @@ describe('Zertifizierte Geräte und Eigengewicht', () => {
     const [pe] = await getDayExercises(day.id, db)
     const machine = await addCustomMachine('Beinpresse', 'plate_loaded', db)
     await updateMachine(machine.id, { baseWeight: 50 }, db)
-    await db.planExercises.update(pe!.id, { machineId: machine.id, sets: 1 })
+    await db.planExercises.update(pe!.id, { machineId: machine.id, sets: 1, warmupSets: 1, startWeight: 100 })
     const w = await startWorkout(day.id, db)
     const [we] = await db.workoutExercises.where('workoutId').equals(w.id).toArray()
-    expect(we!.baseWeight).toBe(50)
-    const [set] = await getExerciseSets(we!.id, db)
+    const [warmup, set] = await getExerciseSets(we!.id, db)
+    // 80 % von 100 kg – mit 50 kg Schlitten wären es 70 kg gewesen
+    expect([warmup!.setType, warmup!.targetWeight]).toEqual(['warmup', 80])
     await completeSet(set!.id, { weight: 100, reps: 10 }, db)
     await finishWorkout(w.id, db)
     const [s] = await workoutSummaries(db)
-    expect(s!.volume).toBe(1500)
+    expect(s!.volume).toBe(1000)
   })
 })
 

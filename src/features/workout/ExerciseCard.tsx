@@ -215,7 +215,6 @@ export function ExerciseCard({
                 unit={unit}
                 prev={warm ? undefined : last[workingNo - 1]}
                 workingTarget={workingTarget}
-                baseWeight={we.baseWeight}
                 isActive={isActive}
                 skipped={skipped}
                 isPr={prIds.has(s.id)}

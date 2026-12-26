@@ -135,15 +135,3 @@ describe('Datum und Dauer ändern', () => {
     expect((await dump(db)).workouts.find((x) => x.id === w.id)).toEqual(before.workouts[0])
   })
 })
-
-describe('Volumen mit Eigengewicht des Geräts', () => {
-  it('der Verlauf liefert das Eigengewicht mit, die Gesamtsumme rechnet damit', async () => {
-    const { db, day } = await setup()
-    const w = await train(db, day.id, 40, 2)
-    const count = (await getExerciseSets(w.we.id, db)).length
-    expect((await workoutSummaries(db))[0]!.volume).toBe(count * 40 * 8)
-    await db.workoutExercises.update(w.we.id, { baseWeight: 20 })
-    expect((await workoutSummaries(db))[0]!.volume).toBe(count * 60 * 8)
-    expect((await exerciseHistory(w.we.exerciseId, db))[0]!.sets[0]).toMatchObject({ weight: 40, baseWeight: 20 })
-  })
-})

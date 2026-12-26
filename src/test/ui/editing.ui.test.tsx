@@ -13,12 +13,13 @@ beforeEach(freshApp)
 
 const DAY = 86_400_000
 
-/** Ein abgeschlossenes Training gestern, 18:00–19:00 Uhr, Gerät mit 20 kg Eigengewicht */
+/** Ein abgeschlossenes Training gestern, 18:00–19:00 Uhr, mit altem Eigengewicht-Feld (bis 0.40.0), das nicht mehr zählt */
 async function pastWorkout() {
   const start = new Date(Date.now() - DAY).setHours(18, 0, 0, 0)
   const exercise = (await db.exercises.toArray()).find((e) => e.name === 'Brustpresse (Maschine)')!
   await db.workouts.add({ id: 'w', name: 'Testtraining', notes: '', startedAt: start, endedAt: start + 3_600_000 })
-  await db.workoutExercises.add({ id: 'we', workoutId: 'w', exerciseId: exercise.id, orderIndex: 0, notes: '', baseWeight: 20 })
+  const old = { id: 'we', workoutId: 'w', exerciseId: exercise.id, orderIndex: 0, notes: '', baseWeight: 20 }
+  await db.workoutExercises.add(old)
   await db.workoutSets.bulkAdd([0, 1].map((n) => ({ id: `s${n}`, workoutExerciseId: 'we', orderIndex: n, setType: 'working' as const, actualWeight: 80, actualReps: 10, completedAt: start + n * 60_000 })))
   return start
 }
@@ -27,8 +28,8 @@ describe('Training nachträglich bearbeiten', () => {
   it('gelöschter Satz kommt mit „Rückgängig“ zurück; Volumen je Übung = Gesamtvolumen', async () => {
     await pastWorkout()
     const { user } = renderApp('/history/w')
-    // 2 × (80 + 20) kg × 10 – in der Kachel und bei der Übung
-    expect(await screen.findAllByText(/^2\.000 kg$/)).toHaveLength(2)
+    // 2 × 80 kg × 10 – in der Kachel und bei der Übung
+    expect(await screen.findAllByText(/^1\.600 kg$/)).toHaveLength(2)
     await user.click(screen.getByRole('button', { name: 'Satz 2 bearbeiten' }))
     // RIR-Eingabe ist ausgeschaltet → auch hier keine Auswahl
     expect(within(await screen.findByRole('dialog')).queryByText('RIR')).toBeNull()

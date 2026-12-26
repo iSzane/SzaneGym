@@ -85,8 +85,8 @@ describe('Aufwärmsätze', () => {
   })
 
   it('schlägt kein Gewicht doppelt vor, solange es genug Stufen gibt', () => {
-    // Beinpresse einbeinig: 50 kg + 53 kg Schlitten – beide Wunschgewichte lägen sonst auf 20
-    expect(warmupTargets(2, 50, 'weight', 2.5, [20, 40, 60], 53).map((t) => t.weight)).toEqual([20, 40])
+    // Wunschgewichte 24 und 48 kg: die nächste Stufe wäre beide Male 40
+    expect(warmupTargets(2, 60, 'weight', 2.5, [5, 40, 60]).map((t) => t.weight)).toEqual([5, 40])
     expect(warmupTargets(2, 7.5, 'weight', 2.5).map((t) => t.weight)).toEqual([2.5, 5])
     // Nur zwei Stufen für drei Sätze: doppelt, aber nie fallend
     expect(warmupTargets(3, 20, 'weight', 2.5, [5, 12.5, 20]).map((t) => t.weight)).toEqual([5, 12.5, 12.5])
@@ -105,9 +105,9 @@ describe('Aufwärmsätze', () => {
         }
   })
 
-  it('Anteil am Arbeitsgewicht inkl. Eigengewicht', () => {
+  it('Anteil am Arbeitsgewicht', () => {
     expect(warmupPercent(32, 41.5, 'weight')).toBe(77)
-    expect(warmupPercent(30, 40, 'weight', 9)).toBe(80)
+    expect(warmupPercent(20, 40, 'weight')).toBe(50)
     expect(warmupPercent(undefined, 40, 'weight')).toBeUndefined()
     expect(warmupPercent(-20, -20, 'bodyweight')).toBeUndefined()
   })
@@ -158,12 +158,7 @@ describe('Anzeige', () => {
   })
 })
 
-describe('Aufwärmen mit Eigengewicht des Geräts', () => {
-  it('Prozente beziehen sich auf die bewegte Last inkl. Schlitten', () => {
-    // Beinpresse: 100 kg aufgelegt + 53 kg Schlitten = 153 kg; 80 % = 122,4 kg → 69,4 kg Scheiben → auf 20er-Schritte: 60
-    expect(warmupTargets(1, 100, 'weight', 20, undefined, 53)[0]!.weight).toBe(60)
-    expect(warmupTargets(1, 100, 'weight', 20)[0]!.weight).toBe(80)
-  })
+describe('Aufwärmen am Gerät', () => {
   it('mit Gerät immer eine echte Stufe, auch wenn nur eine darunter liegt', () => {
     expect(warmupTargets(1, 12.5, 'weight', 2.5, [5, 12.5, 20])[0]!.weight).toBe(5)
   })

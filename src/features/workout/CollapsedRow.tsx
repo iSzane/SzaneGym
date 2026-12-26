@@ -49,7 +49,7 @@ export function CollapsedRow({
       </button>
     )
   }
-  const vol = doneSets.reduce((a, x) => a + setVolume(r.kind, x.actualWeight, x.actualReps ?? 0, bodyweight, r.we.baseWeight), 0)
+  const vol = doneSets.reduce((a, x) => a + setVolume(r.kind, x.actualWeight, x.actualReps ?? 0, bodyweight), 0)
   const better = t ? t.now > t.before : undefined
   const changed = !!t && Math.abs(t.now - t.before) >= 0.005
   const tone = !changed ? 'text-muted' : better ? 'text-success' : 'text-danger'

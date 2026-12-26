@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 [Semantic Versioning](https://semver.org/lang/de/). Ältere Versionen (bis 0.39.0) stehen in den Commit-Texten.
 „Neu“ ist die Quelle für das Fenster „Neu in dieser Version“ (`src/app/whatsNew.ts`).
 
+## [0.40.1] – 2026-12-26
+
+### Geändert
+- Das Eigengewicht des Geräts (Schlitten, Stange) steht nur noch beim Gerät und wird nirgends mehr mitgerechnet:
+  Aufwärmsätze, Prozentanzeige und Volumen beziehen sich allein auf das eingetragene Gewicht, auch bei alten Trainings.
+
 ## [0.40.0] – 2026-12-26
 
 ### Neu

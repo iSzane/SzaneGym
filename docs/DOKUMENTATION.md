@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.40.0, 26.12.2026 |
+| **Stand** | Version 0.40.1, 26.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -175,7 +175,7 @@ Der Gym-Modus (`/workout`) läuft im Vollbild ohne Tab-Leiste. Tab-Wechsel erset
 - **Gewichte werden intern immer in kg gespeichert.** Die Einheit „lbs“ ist nur eine Anzeige-Umrechnung.
 - **IDs sind UUID v4** (`crypto.randomUUID`, mit Fallback für unsichere Kontexte wie das lokale Netz).
 - Eingebaute Übungen haben feste IDs `ex_<key>`, damit Updates dieselbe Zeile überschreiben.
-- **Momentaufnahmen:** Ein Training kopiert die Plan-Vorgaben (Wdh.-Bereich, Pause, Schritt, Gerätestufen, Eigengewicht) in die Trainingsübung. Der Verlauf bleibt dadurch korrekt, auch wenn der Plan später geändert oder gelöscht wird.
+- **Momentaufnahmen:** Ein Training kopiert die Plan-Vorgaben (Wdh.-Bereich, Pause, Schritt, Gerätestufen) in die Trainingsübung. Der Verlauf bleibt dadurch korrekt, auch wenn der Plan später geändert oder gelöscht wird.
 
 ### 4.2 Tabellen
 
@@ -186,7 +186,7 @@ Der Gym-Modus (`/workout`) läuft im Vollbild ohne Tab-Leiste. Tab-Wechsel erset
 | `planDays` | Trainingstage eines Plans | `name`, `shortLabel`, `labelColor`, `icon`, `orderIndex` |
 | `planExercises` | Übungen eines Tages mit Vorgaben | `sets`, `repMin`, `repMax`, `targetRir`, `restSeconds`, `weightStep`, `startWeight`, `startWeightSetAt`, `warmupSets`, `setPlans`, `supersetGroup`, `machineId`, `notes` |
 | `workouts` | Trainings | `startedAt`, `endedAt` (leer = läuft), `planDayId`, `notes`, `rating`, `ratingNote`, `plannedSets` |
-| `workoutExercises` | Übungen eines Trainings | Momentaufnahme der Vorgaben, Vorschlag (`suggestionType`, `suggestionWeight`, `suggestionReps`, `suggestionReason`, `suggestionAccepted`), `previousWeight`, `estimatedStart`, `skipped`, `note`, `weightSteps`, `baseWeight` |
+| `workoutExercises` | Übungen eines Trainings | Momentaufnahme der Vorgaben, Vorschlag (`suggestionType`, `suggestionWeight`, `suggestionReps`, `suggestionReason`, `suggestionAccepted`), `previousWeight`, `estimatedStart`, `skipped`, `note`, `weightSteps` (ältere Zeilen enthalten noch ein ungenutztes `baseWeight`) |
 | `workoutSets` | Sätze | `setType` (`warmup`/`working`/`drop`), `targetWeight`, `targetReps`, `actualWeight`, `actualReps`, `rir`, `draftWeight`/`draftReps`/`draftRir` (Eingabe in einem noch offenen Satz), `completedAt` (leer = offen) |
 | `personalRecords` | Rekordverlauf | `type` (`e1rm`/`max_weight`), `value`, `workoutSetId`, `achievedAt` |
 | `bodyEntries` | Körperdaten, max. ein Eintrag pro Tag | `date` (Tagesbeginn, eindeutig), `weight`, `bodyFat`, `waist`, `muscleMass` |
@@ -452,7 +452,7 @@ Maschinen im Studio haben feste Gewichte: Steckgewichte mit ungleichen Abstände
 
 - Progression: Steigern = nächste Stufe; RIR-Turbo = zwei Stufen; Halten rundet auf eine echte Stufe (z. B. wenn ein Gerät erst nachträglich zugeordnet wurde); Senken siehe 5.2 D.
 - Ein Gerät ohne höhere Stufe → keine Gewichtssteigerung, sondern Wiederholungen.
-- **Eigengewicht** (Schlitten, Stange) zählt zum bewegten Volumen und zu den Aufwärm-Prozenten, wird aber nicht ins Gewichtsfeld eingetragen.
+- **Eigengewicht** (Schlitten, Stange) ist eine reine Info beim Gerät und wird **nirgends mitgerechnet**: Im Training sieht und ändert man nur Scheiben und Blöcke.
 - **Sitzhöhe** und Notizen je Gerät werden im Training angezeigt.
 
 ---
@@ -463,7 +463,7 @@ Maschinen im Studio haben feste Gewichte: Steckgewichte mit ungleichen Abstände
 
 | Art | Erkennung | Gewichtsfeld | Bewegte Last | Leistung gemessen an |
 |---|---|---|---|---|
-| **Gewicht** | Standard | aufgelegtes Gewicht (≥ 0) | Gewicht (+ Eigengewicht des Geräts beim Volumen) | geschätztes 1RM |
+| **Gewicht** | Standard | aufgelegtes Gewicht (≥ 0) | eingetragenes Gewicht | geschätztes 1RM |
 | **Körpergewicht** | Ausrüstung „Körpergewicht“ | Zusatz (+) oder Unterstützung (−), 0 = nur Körper | Körpergewicht + Feld | 1RM aus Gesamtlast; ohne erfasstes Körpergewicht: Wdh. |
 | **Halten** | Übungstyp „Zeit“ | keines | 0 | Sekunden |
 
@@ -507,7 +507,7 @@ Je Planübung lassen sich Aufwärmsätze einstellen; sie werden beim Start autom
 
 - **Grundlage:** 40 % + 80 % ([Ribeiro 2020](https://pubmed.ncbi.nlm.nih.gov/32971729/)) und 80 % × 5 ([Viveiros 2024](https://pubmed.ncbi.nlm.nih.gov/39593476/)). Der Effekt ist klein: Vor 10er-Sätzen fand [Enes 2025](https://pubmed.ncbi.nlm.nih.gov/43116191/) kaum einen Unterschied zu gar keinem Aufwärmsatz. Ab 3 Sätzen ist das Schema abgeleitet, nicht getestet.
 - **Bezug:** das Zielgewicht des ersten Arbeitssatzes.
-  Die Prozente beziehen sich auf die **tatsächlich bewegte Last** inklusive Eigengewicht des Geräts; eingetragen wird nur das aufgelegte Gewicht.
+  Die Prozente beziehen sich auf das **eingetragene Gewicht**, ohne Eigengewicht des Geräts.
 - Gerundet auf den Gewichtsschritt, am Gerät auf eine echte Stufe, immer **unter** dem Arbeitsgewicht. Gibt es nichts Leichteres, gilt das Arbeitsgewicht.
 - **Keine doppelten Gewichte**, solange es genug Stufen gibt. Bei groben Stufen kann ein Satz deshalb vom Schema abweichen.
 - **Anzeige:** Im Training steht der tatsächliche Anteil nach dem Runden am Aufwärmsatz (z. B. 77 %).
@@ -555,7 +555,7 @@ Grundlage ist `workoutSummaries` (`src/db/stats.ts`), das alle abgeschlossenen T
 | Kennzahl | Berechnung |
 |---|---|
 | **Dauer** | Ende − Start |
-| **Volumen** | Summe (bewegte Last + Eigengewicht des Geräts) × Wdh. über alle erledigten Sätze außer Aufwärmsätzen; Halteübungen zählen nicht. Überall dieselbe Funktion (`setVolume`) |
+| **Volumen** | Summe bewegte Last × Wdh. (ohne Eigengewicht des Geräts) über alle erledigten Sätze außer Aufwärmsätzen; Halteübungen zählen nicht. Überall dieselbe Funktion (`setVolume`) |
 | **Sätze / Übungen** | erledigte Sätze bzw. Übungen; zusätzlich „x/y“ gegenüber den geplanten Sätzen |
 | **Rekorde** | Übungen mit mindestens einem echten Rekord (nicht die Basis) in diesem Training |
 | **Leistung (Δ)** | je Übung: Ø Leistungswert der Sätze heute ÷ Ø der gleichen Sätze (1., 2., …) im vorherigen Training dieser Übung − 1; nur Sätze, die es beide Male gab; gemittelt über alle Übungen des Trainings. Leistungswert = e1RM, bei Körpergewicht ohne Körpergewichtsdaten Wdh., bei Halteübungen Sekunden. |
@@ -962,7 +962,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **39 Testdateien, 308 Tests**.
+- Stand: **39 Testdateien, 306 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 
@@ -999,7 +999,7 @@ Die CI führt Lint und Tests vor jedem Ausrollen aus.
 | **Gewichtsschritt** | kleinste Gewichtserhöhung einer Übung ohne Gerätestufen |
 | **Gerätestufen** | real einstellbare Gewichte einer Maschine |
 | **Zusatzstifte** | kleine Zusatzgewichte am Stapel für Zwischenstufen |
-| **Eigengewicht (Gerät)** | Gewicht von Schlitten/Stange, das mitbewegt wird |
+| **Eigengewicht (Gerät)** | Gewicht von Schlitten/Stange; nur Info beim Gerät, zählt nirgends mit |
 | **Unterstützung** | negatives Gewicht bei Körpergewichtsübungen (z. B. Klimmzug-Maschine) |
 | **Momentaufnahme** | im Training gespeicherte Kopie der Plan-Vorgaben |
 | **Harte Sätze** | erledigte Arbeitssätze nah am Muskelversagen; Maß fürs Wochenvolumen |
