@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // +/− im Plan-Editor springen über die echten Gerätestufen
+import { exerciseParts } from '@/lib/exerciseName'
 import { within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addCustomMachine, updateMachine } from '@/db/machines'
@@ -22,7 +23,7 @@ describe('Plan-Editor mit Gerät (Oberfläche)', () => {
     await updateMachine(machine.id, { weights: [5, 12, 19], addOns: [2.5] }, db)
 
     const { user } = renderApp(`/plans/${activePlanId}/days/${day!.id}`)
-    await user.click(await screen.findByText(exercises[idx]!.name))
+    await user.click(await screen.findByText(exerciseParts(exercises[idx]).title))
     const sheet = await screen.findByRole('dialog')
     await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Gerät' }), machine.id)
     await waitFor(async () => expect((await db.planExercises.get(pe.id))?.machineId).toBe(machine.id))

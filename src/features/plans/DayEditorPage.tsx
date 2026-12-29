@@ -1,3 +1,4 @@
+import { ExerciseName } from '@/components/ui/ExerciseName'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Copy, MoreVertical, Palette, Pencil, Plus, Shapes, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -97,7 +98,7 @@ export function DayEditorPage() {
                 {handle}
                 <button onClick={() => setEditId(r.id)} className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left">
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-semibold">{r.exercise?.name ?? 'Unbekannte Übung'}</span>
+                    <ExerciseName exercise={r.exercise ?? { name: 'Unbekannte Übung' }} />
                     <span className="truncate text-[11px] text-muted">
                       {r.warmupSets ? `${r.warmupSets} Aufw. + ` : ''}
                       {r.sets} × {formatRepRange(loadKind(r.exercise), r.repMin, r.repMax)}

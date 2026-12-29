@@ -4,7 +4,7 @@ import { exerciseHistory, type ExerciseSession } from '@/db/workouts'
 import { relativeDay } from '@/db/stats'
 import { bodyweightAt, loadKind, compareSets, scoreMetric, type LoadKind, type ScoreMetric } from '@/domain/load'
 import type { BodyEntry } from '@/db/types'
-import { formatDelta, formatLastSets } from './formatStats'
+import { formatDelta, formatLastSets, formatSessionVolume } from './formatStats'
 
 /**
  * Veränderung einer Einheit zur vorherigen, Satz für Satz verglichen (bei Körpergewicht inkl. Körpergewicht).
@@ -23,22 +23,26 @@ export function LastOnDay({ exerciseId, workoutId, unit }: { exerciseId: string;
     if (!workout?.planDayId) return null
     const kind = loadKind(await db.exercises.get(exerciseId))
     const [last] = await exerciseHistory(exerciseId, db, { before: workout.startedAt, limit: 1, planDayId: workout.planDayId })
-    return { name: workout.name, kind, last }
-  }, [exerciseId, workoutId])
+    const bodyweight = last && kind === 'bodyweight' ? bodyweightAt(await db.bodyEntries.toArray(), last.workout.startedAt) : undefined
+    return { name: workout.name, kind, last, volume: last ? formatSessionVolume(last.sets, unit, kind, bodyweight) : '' }
+  }, [exerciseId, workoutId, unit])
   if (!data) return null
-  const { name, kind, last } = data
+  const { name, kind, last, volume } = data
   return (
     <div className="mb-1 border-b border-border/60 pb-1.5" role="group" aria-label={`Zuletzt an ${name}`}>
       <div className="pt-1 text-[10px] font-bold tracking-wider text-muted">
         ZULETZT AN „{name}“{last ? ` · ${relativeDay(last.workout.startedAt)}` : ''}
       </div>
-      <div className="mt-0.5 text-[13px] font-semibold tabular-nums">{last ? formatLastSets(last.sets, unit, kind) : <span className="font-normal text-muted">Hier noch nicht gemacht.</span>}</div>
+      <div className="mt-0.5 flex items-baseline gap-2.5 tabular-nums">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{last ? formatLastSets(last.sets, unit, kind) : <span className="font-normal text-muted">Hier noch nicht gemacht.</span>}</span>
+        {volume && <span className="shrink-0 text-[11px] text-muted">{volume}</span>}
+      </div>
     </div>
   )
 }
 
 /**
- * Die letzten Trainings einer Übung im Vergleich: Datum, Sätze und Veränderung zur jeweils vorherigen Einheit.
+ * Die letzten Trainings einer Übung im Vergleich: Datum, Sätze, Gesamtsumme und Veränderung zur jeweils vorherigen Einheit.
  * Laufende Trainings sind nicht enthalten (exerciseHistory nimmt nur abgeschlossene).
  */
 export function RecentSessions({ exerciseId, unit, limit = 5, className = '' }: { exerciseId: string; unit: 'kg' | 'lbs'; limit?: number; className?: string }) {
@@ -58,6 +62,7 @@ export function RecentSessions({ exerciseId, unit, limit = 5, className = '' }: 
       {sessions.slice(0, limit).map((s, i) => {
         const prev = sessions[i + 1]
         const delta = prev ? sessionDelta(s, prev, kind, metric, body) : null
+        const volume = formatSessionVolume(s.sets, unit, kind, kind === 'bodyweight' ? bodyweightAt(body, s.workout.startedAt) : undefined)
         const d = new Date(s.workout.startedAt)
         return (
           <li key={s.workout.id} className="flex items-center gap-2.5 py-1.5">
@@ -66,10 +71,9 @@ export function RecentSessions({ exerciseId, unit, limit = 5, className = '' }: 
               <span className="text-[10px] text-muted">{relativeDay(s.workout.startedAt)}</span>
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{formatLastSets(s.sets, unit, kind)}</span>
-            <span
-              className={`shrink-0 text-[11px] font-bold ${delta == null ? 'text-muted' : delta > 0.0005 ? 'text-success' : delta < -0.0005 ? 'text-danger' : 'text-muted'}`}
-            >
-              {delta == null ? '' : formatDelta(delta)}
+            <span className="flex shrink-0 flex-col items-end leading-tight">
+              {delta != null && <span className={`text-[11px] font-bold ${delta > 0.0005 ? 'text-success' : delta < -0.0005 ? 'text-danger' : 'text-muted'}`}>{formatDelta(delta)}</span>}
+              {volume && <span className="text-[11px] text-muted">{volume}</span>}
             </span>
           </li>
         )

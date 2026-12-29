@@ -1,3 +1,4 @@
+import { ExerciseName } from '@/components/ui/ExerciseName'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isImportNote } from '@/lib/importNote'
 import { ArrowDown, ArrowUp, ChevronDown, Clock, Flame, Share2, Dumbbell, Equal, Layers, Minus, NotebookPen, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
@@ -51,7 +52,7 @@ export function WorkoutDetailPage() {
     const bw = bodyweightAt(body, summary.workout.startedAt)
     const records = realRecordSets(await db.personalRecords.toArray())
     const rows = await Promise.all(
-      wes.map(async (we, i) => ({ we, name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })).map(async (p) => {
+      wes.map(async (we, i) => ({ we, exercise: exs[i], name: exs[i]?.name ?? '?', kind: loadKind(exs[i]), sets: (await getExerciseSets(we.id)).filter((s) => s.completedAt) })).map(async (p) => {
         const r = await p
         // Bewegtes Volumen der Übung (Arbeitssätze): Last × Wdh., wie in der Trainingssumme
         const work = r.sets.filter((x) => x.setType !== 'warmup')
@@ -163,7 +164,7 @@ export function WorkoutDetailPage() {
           return (
             <section key={r.we.id} className="rounded-2xl bg-surface p-3.5">
               <h2 className="mb-1.5 flex items-baseline justify-between gap-2 font-bold">
-                {r.name}
+                <ExerciseName exercise={r.exercise} className="text-base font-bold" />
                 {r.volume > 0 && !r.prev && <span className="shrink-0 text-sm font-semibold text-accent">{formatNumber(Math.round(kgToDisplay(r.volume, unit)))} {unit}</span>}
               </h2>
               {r.we.note && (

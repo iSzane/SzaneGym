@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Oberflächentests: die echte App mit allen Seiten, bedient wie am Handy (Tippen auf Knöpfe).
+import { exerciseParts } from '@/lib/exerciseName'
 import { within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addCustomMachine, updateMachine } from '@/db/machines'
 import { getSettings, setSetting } from '@/db/settings'
-import { getDays, getDayExercises } from '@/db/plans'
+import { getDays, getDayExercises, updatePlanExercise } from '@/db/plans'
 import type { WorkoutSet } from '@/db/types'
 import { db, freshApp, renderApp, screen, waitFor } from '../ui'
 
@@ -110,8 +111,8 @@ describe('Training (Oberfläche)', () => {
 
     const { user } = await startTraining()
     // Übung aufklappen und ersten Satz auswählen
-    await user.click(await screen.findByText(exercises[idx]!.name))
-    const card = screen.getByText(exercises[idx]!.name).closest('section')!
+    await user.click(await screen.findByText(exerciseParts(exercises[idx]).title))
+    const card = screen.getByText(exerciseParts(exercises[idx]).title).closest('section')!
     await user.click(within(card).getByRole('button', { name: 'Satz 1' }))
     const weight = () => within(card).getAllByRole('textbox', { name: 'Gewicht' })[0]! as HTMLInputElement
     await waitFor(() => expect(weight().value).toBe('30'))
@@ -170,9 +171,9 @@ describe('Training (Oberfläche)', () => {
     // Angefangene, dann übersprungene Übung: orange markiert (Häkchen-Feld und Satzzahl), die fertige grün
     const names = await db.exercises.bulkGet([first!.exerciseId, second!.exerciseId])
     const badgeOf = (name: string) => screen.getAllByText(name).map((el) => el.closest('button')?.querySelector('span span')).find(Boolean)!
-    expect(badgeOf(names[1]!.name).className).toContain('text-warn')
+    expect(badgeOf(exerciseParts(names[1]).title).className).toContain('text-warn')
     expect(screen.getByText('1/2 Sätze').closest('span')!.className).toContain('text-warn')
-    expect(badgeOf(names[0]!.name).className).toContain('text-accent')
+    expect(badgeOf(exerciseParts(names[0]).title).className).toContain('text-accent')
     // Strang links: Status je Übung
     expect(screen.getByRole('img', { name: `${names[0]!.name}: erledigt` })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: `${names[1]!.name}: erledigt, Sätze übersprungen` })).toBeInTheDocument()
@@ -189,7 +190,7 @@ describe('Training (Oberfläche)', () => {
     await waitFor(async () => expect((await db.workoutExercises.get(first!.id))?.skipped).toBe(true))
 
     // Wieder aufklappen: bleibt übersprungen und orange
-    await user.click(await screen.findByText(name))
+    await user.click(await screen.findByText(exerciseParts({ name }).title))
     const reopen = await screen.findByRole('button', { name: 'Satz 2 übersprungen – wieder öffnen' })
     expect(reopen.className).toContain('bg-warn')
     expect(screen.getByText('übersprungen')).toBeInTheDocument()
@@ -236,6 +237,27 @@ describe('Training (Oberfläche)', () => {
     await db.workoutSets.update('neu1', { actualWeight: 80, actualReps: 8, completedAt: Date.now() })
     expect((await screen.findAllByText('+1,3 %')).length).toBeGreaterThan(0)
     expect(router.state.location.pathname).toBe('/workout')
+  })
+
+  it('Sitzhöhe ohne Gerät: im Menü eintragen, steht im Kopf und geht aufs später zugeordnete Gerät über', async () => {
+    const { user } = await startTraining()
+    const [we] = (await db.workoutExercises.toArray()).sort((a, b) => a.orderIndex - b.orderIndex)
+    const press = (await db.exercises.toArray()).find((e) => e.name === 'Brustpresse (Maschine)')!
+    await db.workoutExercises.update(we!.id, { exerciseId: press.id, machineId: undefined })
+    const card = (await screen.findByRole('heading', { name: 'Brustpresse' })).closest('section')!
+    await user.click(within(card).getByRole('button', { name: 'Übungsmenü' }))
+    await user.click(await screen.findByRole('button', { name: 'Sitzhöhe' }))
+    await user.type(await screen.findByRole('textbox', { name: /Sitzhöhe/ }), '5')
+    expect(await within(card).findByRole('button', { name: 'Sitzhöhe 5 – ändern', hidden: true })).toBeInTheDocument()
+
+    const [pe] = await db.planExercises.toArray()
+    await db.planExercises.update(pe!.id, { exerciseId: press.id, machineId: undefined })
+    const [leer, eigen] = [await addCustomMachine('Leer'), await addCustomMachine('Eigen')]
+    await updateMachine(eigen.id, { seatHeight: '9' })
+    await updatePlanExercise(pe!.id, { machineId: leer.id })
+    await updatePlanExercise(pe!.id, { machineId: eigen.id })
+    expect((await db.machines.get(leer.id))?.seatHeight).toBe('5')
+    expect((await db.machines.get(eigen.id))?.seatHeight).toBe('9')
   })
 
   it('Verlauf zeigt extra, was zuletzt an diesem Trainingstag war – auch wenn ein anderer Tag jünger ist', async () => {

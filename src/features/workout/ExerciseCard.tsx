@@ -12,6 +12,9 @@ import { ActiveSetRow, type SetValues } from './ActiveSetRow'
 import { ExerciseMenu } from './ExerciseMenu'
 import { formatDelta } from './formatStats'
 import { MachineInfoSheet } from './MachineInfoSheet'
+import { SeatHeightField } from './SeatHeightField'
+import { exerciseParts } from '@/lib/exerciseName'
+import { getSeatHeight, setSeatHeight } from '@/db/seatHeight'
 import { LastOnDay, RecentSessions } from './RecentSessions'
 import { useRestTimer } from './restTimer'
 import { SET_GRID, SetRow } from './SetRow'
@@ -57,8 +60,9 @@ export function ExerciseCard({
   const w = (kg: number | undefined) => formatLoad(kind, kg, unit)
   let workingNo = 0
 
+  const { title, sub } = exerciseParts(exercise)
   const trend = exerciseTrend(row, bodyweight)
-  const seat = useLiveQuery(async () => (we.machineId ? (await db.machines.get(we.machineId))?.seatHeight?.trim() : undefined), [we.machineId])
+  const seat = useLiveQuery(async () => (we.machineId ? (await db.machines.get(we.machineId))?.seatHeight?.trim() : getSeatHeight(we.exerciseId)), [we.machineId, we.exerciseId])
   // Mehr Arbeitssätze beim letzten Mal als heute: die Tabelle zeigt sie nicht, also extra nennen
   const extraLast = last.slice(sets.filter((s) => s.setType === 'working').length)
   const prIds = prSetIds(row, bodyweight)
@@ -117,7 +121,7 @@ export function ExerciseCard({
             aria-label="Übung zuklappen"
             className="flex cursor-pointer items-start gap-2"
           >
-            <h2 className="min-w-0 flex-1 text-[19px] leading-tight font-extrabold tracking-tight">{exercise?.name ?? 'Übung'}</h2>
+            <h2 className="min-w-0 flex-1 text-[19px] leading-tight font-extrabold tracking-tight">{title}</h2>
             {trend && Math.abs(trend.now - trend.before) >= 0.005 && (
               <span className={`flex h-10 shrink-0 items-center gap-0.5 text-[13px] font-bold ${trend.now > trend.before ? 'text-success' : 'text-danger'}`}>
                 <Trend now={trend.now} before={trend.before} className="size-4" />
@@ -125,13 +129,14 @@ export function ExerciseCard({
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex items-center gap-3.5 text-[13px] text-text/80">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5 text-[13px] text-text/80">
+            {sub && <span className="text-muted">{sub}</span>}
             <span className="shrink-0" aria-label={kind === 'time' ? undefined : `${formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)} Wiederholungen`}>
               {formatRepRange(kind, we.repMin ?? 0, we.repMax ?? 0)}
               {kind === 'time' ? '' : 'x'}
             </span>
             {seat && (
-              <button onClick={() => setMachineOpen(true)} className="-m-2 flex min-w-0 items-center gap-1 p-2" aria-label={`Sitzhöhe ${seat} – Gerät öffnen`}>
+              <button onClick={() => setMachineOpen(true)} className="-m-2 flex min-w-0 items-center gap-1 p-2" aria-label={`Sitzhöhe ${seat} – ${we.machineId ? 'Gerät öffnen' : 'ändern'}`}>
                 <Armchair className="size-4 shrink-0 text-muted" />
                 <span className="truncate">{seat}</span>
               </button>
@@ -285,6 +290,12 @@ export function ExerciseCard({
         </button>
       </Sheet>
 
+      {!we.machineId && (
+        <Sheet open={machineOpen} onClose={() => setMachineOpen(false)} title={title} subtitle={sub}>
+          <SeatHeightField value={seat} onSave={(value) => void setSeatHeight(we.exerciseId, value)} />
+          <p className="mt-2 text-xs text-muted">Gilt für diese Übung an allen Trainingstagen.</p>
+        </Sheet>
+      )}
       {we.machineId && <MachineInfoSheet open={machineOpen} onClose={() => setMachineOpen(false)} machineId={we.machineId} currentWeight={sets.find((x) => x.setType === 'working')?.targetWeight} unit={unit} />}
 
       <ExerciseMenu

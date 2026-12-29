@@ -3,6 +3,12 @@
  * Quelle ist der Abschnitt „Neu“ im CHANGELOG.md. Reine Fehlerbehebungen (0.40.1) bekommen keinen Eintrag.
  */
 export const WHATS_NEW: Record<string, string[]> = {
+  '0.42.0': [
+    'Sitzhöhe eintragen: im Training über ⋮ → „Sitzhöhe“, auch wenn der Übung kein Gerät zugeordnet ist.',
+    'Die Sitzhöhe steht danach immer oben bei der Übung, antippen zum Ändern.',
+    'Kürzere Übungsnamen: Die Ausführung (Maschine, Kabel, Kurzhantel …) steht jetzt klein unter dem Titel.',
+    'Zu den letzten Trainings einer Übung siehst du klein daneben die Gesamtsumme.',
+  ],
   '0.41.0': [
     'Geschafft ist geschafft: Das höchste Gewicht, mit dem du die Mindest-Wdh. schaffst, ist deine neue Basis, an jedem Trainingstag.',
     'Gewicht, Gewichtsschritt und Gerät stellst du einmal ein, sie gelten an allen Tagen mit der Übung.',

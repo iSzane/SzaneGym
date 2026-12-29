@@ -7,11 +7,13 @@ interface Props {
   open: boolean
   onClose: () => void
   title?: string
+  /** Klein unter dem Titel, z. B. die Ausführung einer Übung */
+  subtitle?: string
   children: ReactNode
 }
 
 /** Bottom Sheet – Inhalte im Daumenbereich, schließt per Tap auf den Hintergrund. */
-export function Sheet({ open, onClose, title, children }: Props) {
+export function Sheet({ open, onClose, title, subtitle, children }: Props) {
   // Android-Zurück-Taste schließt das Sheet, statt die Seite zu verlassen
   useBackClose(open, onClose)
   useEffect(() => {
@@ -28,11 +30,14 @@ export function Sheet({ open, onClose, title, children }: Props) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={subtitle ? `${title} (${subtitle})` : title}
         className="pb-safe relative max-h-[90%] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-border bg-surface"
       >
         <div className="sticky top-0 z-10 flex items-center gap-2 bg-surface px-5 pt-4 pb-2">
-          <h2 className="flex-1 text-lg font-bold">{title}</h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-bold">{title}</h2>
+            {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
+          </div>
           <button onClick={onClose} className="-mr-2 flex size-11 items-center justify-center text-muted" aria-label="Schließen">
             <X className="size-6" />
           </button>

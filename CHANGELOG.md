@@ -4,6 +4,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 [Semantic Versioning](https://semver.org/lang/de/). Ältere Versionen (bis 0.39.0) stehen in den Commit-Texten.
 „Neu“ ist die Quelle für das Fenster „Neu in dieser Version“ (`src/app/whatsNew.ts`).
 
+## [0.42.0] – 2026-12-29
+
+### Neu
+- Sitzhöhe im Training immer eintragbar (Maschine, Kabel, Multipresse), auch ohne zugeordnetes Gerät.
+- Gesamtsumme je Training klein und grau im Verlauf einer Übung, bei „Zuletzt an …“ und in der zugeklappten Übung („zuletzt 1.040 kg“).
+
+### Geändert
+- Übungsnamen aufgeteilt: schlanker Titel, darunter die Ausführung (Maschine, Kabel, Kurzhantel …). Gespeicherte Namen bleiben unverändert.
+
+### Behoben
+- Sitzhöhe im Training wird schon beim Tippen gespeichert, nicht erst beim Verlassen des Felds.
+
 ## [0.41.1] – 2026-12-26
 
 ### Geändert

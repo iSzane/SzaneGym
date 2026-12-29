@@ -3,6 +3,7 @@ import { db as defaultDb } from './db'
 import type { Exercise, Plan, PlanDay, PlanExercise } from './types'
 import { getSettings, setSetting } from './settings'
 import { newId } from '@/lib/id'
+import { adoptSeatHeight } from './seatHeight'
 import { rangesOverlap } from '@/domain/progression'
 
 /**
@@ -281,6 +282,7 @@ export async function updatePlanExercise(
       await db.planExercises.update(other.id, { ...shared, ...(machineId === next.machineId && rangesOverlap(other, next) ? weight : {}) })
     }
   })
+  if (changes.machineId) await adoptSeatHeight(pe.exerciseId, changes.machineId, db)
   const day = await db.planDays.get(pe.planDayId)
   if (day) await touchPlan(day.planId, db)
 }
@@ -290,7 +292,7 @@ export async function updatePlanExercise(
  * von den anderen Tagen, sofern dort nur eines steht. Ein von Hand gesetztes Gewicht gilt überall, das neueste gewinnt.
  */
 export async function alignSharedValues(db: SzaneGymDB = defaultDb): Promise<void> {
-  await db.transaction('rw', [db.planExercises, db.machines], async () => {
+  await db.transaction('rw', [db.planExercises, db.machines, db.settings], async () => {
     const groups = new Map<string, PlanExercise[]>()
     for (const pe of await db.planExercises.toArray()) groups.set(pe.exerciseId, [...(groups.get(pe.exerciseId) ?? []), pe])
     const machines = new Set(await db.machines.toCollection().primaryKeys())
@@ -301,6 +303,7 @@ export async function alignSharedValues(db: SzaneGymDB = defaultDb): Promise<voi
         if (used.length === 1 && !pe.machineId) {
           pe.machineId = used[0]
           await db.planExercises.update(pe.id, { machineId: pe.machineId })
+          await adoptSeatHeight(pe.exerciseId, used[0]!, db)
         }
       }
       const byHand = pes.filter((pe) => pe.startWeight != null && pe.startWeightSetAt).sort((a, b) => b.startWeightSetAt! - a.startWeightSetAt!)

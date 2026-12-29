@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Produkt** | SzaneGym – Offline-Trainings-App für Krafttraining |
-| **Stand** | Version 0.41.1, 26.12.2026 |
+| **Stand** | Version 0.42.0, 29.12.2026 |
 | **Plattformen** | Android (native App über Capacitor) · iPhone (Web-App/PWA über GitHub Pages, siehe 8.3) |
 | **Codebasis** | eine gemeinsame TypeScript/React-Codebasis für beide Plattformen |
 | **Zielgruppe dieses Dokuments** | Entwickler, technisch Interessierte, künftige Mitwirkende |
@@ -466,7 +466,7 @@ Maschinen im Studio haben feste Gewichte: Steckgewichte mit ungleichen Abstände
 - Progression: Steigern = nächste Stufe; RIR-Turbo = zwei Stufen; Halten ändert das Gewicht nicht, auch wenn es keine Stufe ist; ein Startgewicht springt auf eine echte Stufe; Senken siehe 5.2 D.
 - Ein Gerät ohne höhere Stufe → keine Gewichtssteigerung, sondern Wiederholungen.
 - **Eigengewicht** (Schlitten, Stange) ist eine reine Info beim Gerät und wird **nirgends mitgerechnet**: Im Training sieht und ändert man nur Scheiben und Blöcke.
-- **Sitzhöhe** und Notizen je Gerät werden im Training angezeigt.
+- **Sitzhöhe** und Notizen je Gerät werden im Training angezeigt. Ohne zugeordnetes Gerät gehört die Sitzhöhe zur Übung (Einstellung `seatHeights`, bei Maschine, Kabel und Multipresse); ein später zugeordnetes Gerät ohne eigene Sitzhöhe übernimmt sie.
 
 ---
 
@@ -658,7 +658,9 @@ Neben jedem Tag steht, wann er zuletzt gemacht wurde, farbig: 0–2 Tage grün, 
 - Trefferflächen mindestens 44 × 44 px (`tap-44` in `src/index.css` vergrößert sie unsichtbar).
 - Vollbild, Uhrzeit und Trainingsdauer, Bildschirm bleibt an.
 - Übungen als Strang mit Status-Knoten: offen, fertig (grün), mit übersprungenen Sätzen (orange).
-- Kopf jeder Übung: Name, rechts der Trend, darunter Wdh.-Bereich („8–10x“) und Sitzhöhe des Geräts (antippbar → Gerät & Sitzhöhe).
+- Übungsnamen werden nur für die Anzeige in Titel und Ausführung geteilt (`src/lib/exerciseName.ts`): „Schulterdrücken (Maschine)“ → „Schulterdrücken“, darunter „Maschine“. Gespeichert, geteilt und exportiert wird der volle Name.
+- Verlauf, „Zuletzt an …“ und zugeklappte Übung zeigen klein die Gesamtsumme der Arbeitssätze (Gewicht × Wdh.).
+- Kopf jeder Übung: Name, rechts der Trend, darunter Ausführung, Wdh.-Bereich („8–10x“) und Sitzhöhe (antippbar; auch über ⋮ eintragbar).
 - Je Übung: Vorschlagsleiste mit „Warum?“, Annehmen/Verwerfen, Gerätinfo (Stufen, Sitzhöhe), letzte Trainings (alle Tage, darüber das letzte Mal an diesem Trainingstag), Notiz vom letzten Mal, Trend.
 - Satzeingabe per Tastatur, +/−-Tasten oder beidem; bei Geräten springen +/− zwischen echten Stufen; bei Körpergewicht wechselt Antippen das Vorzeichen (Zusatz ↔ Unterstützung).
 - Optional RIR je Satz.
@@ -977,7 +979,7 @@ Das Icon (grüner Pump-Arm mit leichtem Leuchten auf dunklem Grund) wird von `sc
 - **Unit-Tests** für die reine Fachlogik: Progression mit allen Fällen, Startgewicht, Lasten, Gerätestufen, Teilen-Format, Text-Import, Backup, Statistik, Muskel-Empfehlungen, Cardio, Vorlagen (alle Übungsschlüssel existieren).
 - **Datenbank-Tests** gegen eine echte Dexie-Datenbank in `fake-indexeddb`: Training starten/beenden, Rekorde, Plangewichte, Geräte, Import/Export.
 - **Oberflächentests** (`*.ui.test.tsx`, jsdom): bedienen die App wie ein Nutzer über Rollen und Beschriftungen – Training, Pläne mit Gerätestufen, Backup, Seiten, Tages-Symbole.
-- Stand: **40 Testdateien, 318 Tests**.
+- Stand: **41 Testdateien, 331 Tests**.
 
 Die CI führt Lint und Tests vor jedem Ausrollen aus.
 

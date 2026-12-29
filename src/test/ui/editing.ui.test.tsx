@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Oberfläche: Rückgängig, Datum/Dauer, Neuerungen-Fenster, Update-Prüfung, Dateigrenzen.
+import { exerciseParts } from '@/lib/exerciseName'
 import { fireEvent, renderHook, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lastSeenVersion } from '@/app/whatsNew'
@@ -78,7 +79,7 @@ describe('Planübung entfernen', () => {
     const { activePlanId } = await getSettings(db)
     const [day] = await getDays(activePlanId!, db)
     const before = await getDayExercises(day!.id, db)
-    const name = (await db.exercises.get(before[1]!.exerciseId))!.name
+    const name = exerciseParts(await db.exercises.get(before[1]!.exerciseId)).title
     const { user } = renderApp(`/plans/${activePlanId}/days/${day!.id}`)
     await user.click(await screen.findByText(name))
     await user.click(await screen.findByRole('button', { name: 'Aus dem Tag entfernen' }))

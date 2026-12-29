@@ -43,10 +43,14 @@ async function resolveKeyConflicts(db: SzaneGymDB): Promise<void> {
     await db.planExercises.where('exerciseId').equals(own.id).modify(moved)
     await db.workoutExercises.where('exerciseId').equals(own.id).modify(moved)
     await db.personalRecords.where('exerciseId').equals(own.id).modify(moved)
-    const { starOverrides } = await getSettings(db)
+    const { starOverrides, seatHeights } = await getSettings(db)
     if (starOverrides && own.id in starOverrides) {
       const { [own.id]: star, ...rest } = starOverrides
       await setSetting('starOverrides', { ...rest, [target.id]: star! }, db)
+    }
+    if (seatHeights?.[own.id]) {
+      const { [own.id]: seat, ...rest } = seatHeights
+      await setSetting('seatHeights', { [target.id]: seat!, ...rest }, db)
     }
     await db.exercises.delete(own.id)
   }

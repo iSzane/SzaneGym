@@ -7,6 +7,7 @@ import { useSettings } from '@/db/settings'
 import { exerciseOverviews } from '@/db/stats'
 import { MUSCLES, type Exercise, type Muscle } from '@/db/types'
 import { formatSet } from '@/lib/format'
+import { exerciseParts } from '@/lib/exerciseName'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
 import { ExerciseDetailSheet } from './ExerciseDetailSheet'
 
@@ -88,7 +89,7 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
           const content = (
             <>
               <div className="flex items-center gap-2">
-                <span className="flex-1 font-medium">{e.name}</span>
+                <span className="flex-1 font-medium">{exerciseParts(e).title}</span>
                 {e.isCustom && <UserRound className="size-4 text-muted" aria-label="Eigene Übung" />}
                 {onPick && (
                   <span className="flex size-9 items-center justify-center rounded-full bg-accent/15 text-accent">
@@ -97,7 +98,7 @@ export function ExerciseList({ onPick, alreadyAdded, initialMuscle }: Props) {
                 )}
               </div>
               <div className="mt-0.5 text-sm text-muted">
-                {MUSCLE_LABELS[e.primaryMuscle]} · {EQUIPMENT_LABELS[e.equipment]}
+                {exerciseParts(e).sub} · {MUSCLE_LABELS[e.primaryMuscle]}
                 {lastById?.get(e.id) && (
                   <span className="tabular-nums">
                     {' · '}Zuletzt {formatSet(lastById.get(e.id)!.kind, lastById.get(e.id)!.last.weight, lastById.get(e.id)!.last.reps, unit)}

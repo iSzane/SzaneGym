@@ -5,6 +5,7 @@ import { db } from '@/db/db'
 import { updateMachine } from '@/db/machines'
 import type { Settings } from '@/db/types'
 import { formatNumber, kgToDisplay } from '@/lib/format'
+import { SeatHeightField } from './SeatHeightField'
 
 /** Gerät der Übung im Training: Sitzhöhe (änderbar), Notiz und die Gewichtsstufen mit dem aktuellen Gewicht */
 export function MachineInfoSheet({
@@ -36,17 +37,7 @@ export function MachineInfoSheet({
   return (
     <Sheet open onClose={onClose} title={machine.name}>
       <p className="-mt-1 mb-3 text-[12px] text-muted">{[machine.brand, machine.series].filter(Boolean).join(' · ') || 'Eigenes Gerät'}</p>
-      <label className="block">
-        <span className="mb-1 block text-[10px] font-bold tracking-wider text-muted uppercase">Sitzhöhe / Einstellung</span>
-        <input
-          key={machine.id}
-          defaultValue={machine.seatHeight ?? ''}
-          onBlur={(e) => e.target.value.trim() !== (machine.seatHeight ?? '') && void updateMachine(machine.id, { seatHeight: e.target.value.trim() })}
-          maxLength={60}
-          placeholder="z. B. 4"
-          className="h-11 w-full rounded-xl bg-surface-2 px-3 text-base outline-none"
-        />
-      </label>
+      <SeatHeightField key={machine.id} value={machine.seatHeight} onSave={(seatHeight) => void updateMachine(machine.id, { seatHeight })} />
       {machine.notes && <p className="mt-3 text-sm text-muted">{machine.notes}</p>}
 
       <h3 className="mt-4 mb-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">Gewichtsstufen ({unit})</h3>

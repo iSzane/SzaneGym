@@ -1,3 +1,4 @@
+import { ExerciseName } from '@/components/ui/ExerciseName'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Dumbbell, Minus, Play, Trophy, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -255,12 +256,11 @@ export function TrainingPage() {
                       const down = suggestion.type === 'weight_down'
                       const kind = loadKind(exercise)
                       return (
-                        <li key={pe.id} className="grid grid-cols-[18px_minmax(0,1fr)_56px_72px] items-center gap-2.5 border-b border-surface-2 px-1 py-2.5 last:border-0">
+                        <li key={pe.id} className="grid grid-cols-[18px_minmax(0,1fr)_56px_72px] items-center gap-2.5 border-b border-surface-2 px-1 py-2 last:border-0">
                           <span className="text-xs font-semibold text-muted">{i + 1}</span>
-                          <span className="truncate text-sm font-medium">
-                            {exercise?.name ?? '?'}
+                          <ExerciseName exercise={exercise} className="text-sm font-medium">
                             {last.length === 0 && <span className="ml-1.5 text-[10px] font-semibold text-muted">neu</span>}
-                          </span>
+                          </ExerciseName>
                           <span className="text-right text-[12px] whitespace-nowrap text-muted">
                             {pe.sets}×{formatRepRange(kind, pe.repMin, pe.repMax)}
                           </span>

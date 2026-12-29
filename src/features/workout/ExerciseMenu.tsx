@@ -2,6 +2,8 @@ import { Cog, Flame, NotebookPen, Plus, Repeat, SkipForward, Trash2 } from 'luci
 import { useNavigate } from 'react-router'
 import { Sheet, SheetAction } from '@/components/ui/Sheet'
 import { addSet, addWarmupSet, removeSet, removeWorkoutExercise } from '@/db/workouts'
+import { hasSeat } from '@/db/seatHeight'
+import { exerciseParts } from '@/lib/exerciseName'
 import type { Row } from './workoutRow'
 
 /** Drei-Punkte-Menü einer Übung im laufenden Training */
@@ -25,7 +27,7 @@ export function ExerciseMenu({
   const navigate = useNavigate()
   const untouched = sets.every((s) => !s.completedAt)
   return (
-    <Sheet open={open} onClose={onClose} title={exercise?.name ?? 'Übung'}>
+    <Sheet open={open} onClose={onClose} title={exerciseParts(exercise).title} subtitle={exerciseParts(exercise).sub}>
       <SheetAction
         icon={NotebookPen}
         iconClassName="text-suggest"
@@ -35,10 +37,10 @@ export function ExerciseMenu({
           onNote()
         }}
       />
-      {we.machineId && (
+      {(we.machineId || hasSeat(exercise)) && (
         <SheetAction
           icon={Cog}
-          label="Gerät & Sitzhöhe"
+          label={we.machineId ? 'Gerät & Sitzhöhe' : 'Sitzhöhe'}
           onClick={() => {
             onClose()
             onMachine()

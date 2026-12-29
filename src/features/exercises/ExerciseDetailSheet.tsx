@@ -9,7 +9,8 @@ import { useSettings } from '@/db/settings'
 import { exerciseSeries } from '@/db/stats'
 import type { Exercise } from '@/db/types'
 import { formatNumber, formatSet, kgToDisplay } from '@/lib/format'
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels'
+import { exerciseParts } from '@/lib/exerciseName'
+import { MUSCLE_LABELS } from '@/lib/labels'
 import { RecentSessions } from '@/features/workout/RecentSessions'
 
 /** Details einer Übung aus der Bibliothek; eigene Übungen lassen sich hier bearbeiten und löschen. */
@@ -34,14 +35,14 @@ export function ExerciseDetailSheet({ exercise, onClose }: { exercise: Exercise 
 
   return (
     <>
-      <Sheet open={!!exercise && !deleteOpen} onClose={onClose} title={exercise?.name}>
+      <Sheet open={!!exercise && !deleteOpen} onClose={onClose} title={exerciseParts(exercise ?? undefined).title} subtitle={exerciseParts(exercise ?? undefined).sub}>
         {exercise && (
           <div className="space-y-4">
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               {isStarred(exercise, settings?.starOverrides) && <Star className="size-4 fill-accent text-accent" aria-label="Favorit" />}
               {MUSCLE_LABELS[exercise.primaryMuscle]}
               {exercise.secondaryMuscles.length > 0 && ` (+ ${exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')})`} ·{' '}
-              {EQUIPMENT_LABELS[exercise.equipment]} · {exercise.category === 'compound' ? 'Grundübung' : 'Isolationsübung'}
+              {exercise.category === 'compound' ? 'Grundübung' : 'Isolationsübung'}
             </p>
             {exercise.cue && <p className="text-sm">{exercise.cue}</p>}
 

@@ -303,6 +303,8 @@ export interface Settings {
   defaultPlanCreated?: boolean
   /** Eigene Sterne: Übungs-ID → true/false (überschreibt die Empfehlung aus dem Katalog) */
   starOverrides?: Record<string, boolean>
+  /** Sitzhöhe je Übung (Übungs-ID → Text), wenn kein Gerät zugeordnet ist – siehe seatHeight.ts */
+  seatHeights?: Record<string, string>
   /** Empfehlungen (Gewicht/Wdh. fürs nächste Training) anzeigen – Standard: an */
   showSuggestions?: boolean
   /** Ausdauer-Tab anzeigen – Standard: aus */

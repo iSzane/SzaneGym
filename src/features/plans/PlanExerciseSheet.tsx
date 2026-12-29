@@ -13,6 +13,7 @@ import type { PlanExercise, SetPlan } from '@/db/types'
 import { loadKind, minWeight } from '@/domain/load'
 import { loadSteps, nearestStep, stackMove } from '@/domain/machines'
 import { displayStep, displayToKg, formatRest, kgToDisplay } from '@/lib/format'
+import { exerciseParts } from '@/lib/exerciseName'
 import { weightStepOptions } from '@/lib/weightSteps'
 
 /** Einstellungen einer Übung im Plan – Änderungen werden sofort gespeichert. */
@@ -58,7 +59,7 @@ export function PlanExerciseSheet({ planExerciseId, onClose }: { planExerciseId:
   const removePlanSet = (i: number) => (plans!.length > 1 ? saveSets(plans!.filter((_, j) => j !== i)) : undefined)
 
   return (
-    <Sheet open={open} onClose={onClose} title={exercise?.name ?? 'Übung'}>
+    <Sheet open={open} onClose={onClose} title={exerciseParts(exercise).title} subtitle={exerciseParts(exercise).sub}>
       {exercise?.cue && <p className="mb-4 text-sm text-muted">{exercise.cue}</p>}
 
       <button

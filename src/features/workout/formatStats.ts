@@ -1,6 +1,6 @@
 import type { PerformedSet } from '@/domain/progression'
-import type { LoadKind } from '@/domain/load'
-import { formatLoad } from '@/lib/format'
+import { setVolume, type LoadKind } from '@/domain/load'
+import { formatLoad, formatNumber, kgToDisplay } from '@/lib/format'
 
 /** +3,1 % · −2,0 % · ±0 % */
 export function formatDelta(d: number): string {
@@ -14,6 +14,12 @@ export function formatDuration(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60000))
   if (min < 60) return `${min} min`
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`
+}
+
+/** Gesamtsumme der Arbeitssätze (Gewicht × Wdh.): „1.040 kg“; leer, wenn es nichts zu summieren gibt */
+export function formatSessionVolume(sets: PerformedSet[], unit: 'kg' | 'lbs', kind: LoadKind, bodyweight: number | undefined): string {
+  const kg = sets.reduce((sum, s) => sum + setVolume(kind, s.weight, s.reps, bodyweight), 0)
+  return kg > 0 ? `${formatNumber(Math.round(kgToDisplay(kg, unit)))} ${unit}` : ''
 }
 
 /**
